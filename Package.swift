@@ -158,7 +158,7 @@ let package = Package(
                 "SigstoreSign",
             ]
         ),
-        // sigstore-conformance client (verify only). Not a library product.
+        // sigstore-conformance client. Not a library product.
         .executableTarget(
             name: "sigstore-swift-conformance",
             dependencies: [

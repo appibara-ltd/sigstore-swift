@@ -3,4 +3,4 @@
 # matched against pytest test names. Used by .github/workflows/ci.yml
 # and scripts/run-conformance.sh.
 #
-# Empty: every verify test passes (signing tests are skipped).
+# Empty: every test passes, signing included.

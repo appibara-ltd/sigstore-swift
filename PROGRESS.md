@@ -21,8 +21,10 @@ token's subject), tested against a fake Fulcio that checks the proof and
 issues certificates verified through `bundle`. Stage 4 adds the `Rekor`
 transparency client: v1 hashedrekord and dsse entries (with rekor's
 client-side checks), 409 conflicts, and v2 hashedrekord entries, tested
-against fake v1 and v2 logs whose entries verify through `bundle`. Next
-stage: the conformance sign tests (see Next steps).
+against fake v1 and v2 logs whose entries verify through `bundle`. Stage
+5 adds `sign-bundle` to the conformance client: all sigstore-conformance
+tests pass, signing included, on production (140/140) and staging (4/4),
+and CI now runs both environments as sigstore-go does.
 `swift test`: 276 tests.
 
 **0.3.1 released (tag on 060de42), the first release made by the
@@ -75,16 +77,21 @@ after 0.1.0 at the user's request), Linux, Windows. CI tests the latest
 macOS (`macos-latest`, macOS 26), Linux and Windows. 0.1.0 itself still
 declares macOS 13.
 
-### Conformance (sigstore-conformance, verify tests only)
+### Conformance (sigstore-conformance)
 
 Run locally with `scripts/run-conformance.sh` (needs `uv`); CI runs the
 `conformance` job in `.github/workflows/ci.yml`. Client:
 `Sources/sigstore-swift-conformance` (port of sigstore-go
-`test/conformance/main.go`, verify-bundle only).
+`test/conformance/main.go`: `sign-bundle` and `verify-bundle`). CI runs
+the suite on production and, like sigstore-go, again on staging (signing
+tests only). The local script also builds the suite's sigstore-python
+selftest env, which the signing tests use to verify bundles.
 
 | Suite ref | Passed | Expected failures | Unexpected | CPython release bundles |
 | --- | --- | --- | --- | --- |
-| v0.0.29 (CI pin) | 135 | 0 | 0 | 81/81 |
+| v0.0.29 (CI pin), with signing | 140 | 0 | 0 | 81/81 |
+| v0.0.29 (CI pin), `--staging` | 4 (136 skipped) | 0 | 0 | n/a |
+| v0.0.29 (CI pin), verify only (before signing) | 135 | 0 | 0 | 81/81 |
 | suite `main` e275ffb (unreleased; local run only) | 141 | 0 | 0 | 81/81 |
 
 `.github/conformance-xfail.txt` (strict) is empty. Every `_fail` case was
@@ -374,9 +381,9 @@ sorted signed attributes and the root EKU check, released as 0.3.0. The
       agent (`retry.go`, `useragent.go`);
    3. done: `Fulcio` (`certificate.go`);
    4. done: `Rekor` v1 and v2 (`transparency.go`);
-   5. sigstore-conformance's sign tests: a `sign-bundle` command in the
-      conformance client (services from `SigningConfig`, the identity
-      token passed in). Not ported: `identity_credential.go`,
+   5. done: sigstore-conformance's sign tests, a `sign-bundle` command
+      in the conformance client (services from `SigningConfig`, the
+      identity token passed in). Not ported: `identity_credential.go`,
       `identity_signer.go` and `identity_tlog.go`, which are stubs
       returning "not implemented" in v1.4.1 (experimental v2 bundles);
       OIDC token acquisition is not part of `pkg/sign`.
