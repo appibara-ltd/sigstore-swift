@@ -15,8 +15,11 @@ every algorithm through `Verifier`. Stage 2 adds `TimestampAuthority`
 (RFC 3161 requests, `BundleOptions.timestampAuthorities`) and the HTTP
 plumbing the later clients share: `HTTPTransport`, `URLSessionTransport`
 and `HTTPRetryTransport` (sigstore `httpretry`), tested against a fake
-transport serving `TestTSA` responses. Next stages: Fulcio, Rekor v1/v2
-(see Next steps). `swift test`: 245 tests.
+transport serving `TestTSA` responses. Stage 3 adds the `Fulcio`
+certificate provider (v2 `signingCert` API, proof of possession over the
+token's subject), tested against a fake Fulcio that checks the proof and
+issues certificates verified through `bundle`. Next stage: Rekor v1/v2
+(see Next steps). `swift test`: 258 tests.
 
 **0.3.1 released (tag on 060de42), the first release made by the
 tag-triggered `release.yml`:** immutable, with the source archive and its
@@ -365,7 +368,7 @@ sorted signed attributes and the root EKU check, released as 0.3.0. The
    1. done: keys, content, provider protocols, `bundle` (no network);
    2. done: `TimestampAuthority` (`timestamping.go`) with retries and user
       agent (`retry.go`, `useragent.go`);
-   3. `Fulcio` (`certificate.go`);
+   3. done: `Fulcio` (`certificate.go`);
    4. `Rekor` v1 and v2 (`transparency.go`);
    5. OIDC token handling (`identity_*.go`), then sigstore-conformance's
       sign tests in the conformance client.
@@ -427,6 +430,12 @@ sorted signed attributes and the root EKU check, released as 0.3.0. The
     retries, as Go's `http.Client.Timeout` does. The user agent is
     "sigstore-swift" (Go: "sigstore-go/<version>"; the package has no
     version constant).
+  - `Fulcio.certificate(keypair:options:)` (Go `GetCertificate`) reads the
+    token claims with Go's encoding/json rules that matter here (exact key,
+    else a case-insensitive one; null leaves a field empty; an invalid
+    `email_verified`, null included, fails as oauthflow's `stringAsBool`
+    does), and rejects a response over 1 MiB like the TSA client.
+    `pem.Decode` is mirrored as "the first PEM block, whatever its type".
   - `TimestampAuthority.timestamp(signature:)` (Go `GetTimestamp`) rejects
     a response over 1 MiB; Go reads only the first 1 MiB, which then fails
     to parse.
