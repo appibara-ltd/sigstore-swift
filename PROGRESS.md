@@ -18,8 +18,12 @@ and `HTTPRetryTransport` (sigstore `httpretry`), tested against a fake
 transport serving `TestTSA` responses. Stage 3 adds the `Fulcio`
 certificate provider (v2 `signingCert` API, proof of possession over the
 token's subject), tested against a fake Fulcio that checks the proof and
-issues certificates verified through `bundle`. Next stage: Rekor v1/v2
-(see Next steps). `swift test`: 258 tests.
+issues certificates verified through `bundle`. Stage 4 adds the `Rekor`
+transparency client: v1 hashedrekord and dsse entries (with rekor's
+client-side checks), 409 conflicts, and v2 hashedrekord entries, tested
+against fake v1 and v2 logs whose entries verify through `bundle`. Next
+stage: the conformance sign tests (see Next steps).
+`swift test`: 276 tests.
 
 **0.3.1 released (tag on 060de42), the first release made by the
 tag-triggered `release.yml`:** immutable, with the source archive and its
@@ -369,9 +373,13 @@ sorted signed attributes and the root EKU check, released as 0.3.0. The
    2. done: `TimestampAuthority` (`timestamping.go`) with retries and user
       agent (`retry.go`, `useragent.go`);
    3. done: `Fulcio` (`certificate.go`);
-   4. `Rekor` v1 and v2 (`transparency.go`);
-   5. OIDC token handling (`identity_*.go`), then sigstore-conformance's
-      sign tests in the conformance client.
+   4. done: `Rekor` v1 and v2 (`transparency.go`);
+   5. sigstore-conformance's sign tests: a `sign-bundle` command in the
+      conformance client (services from `SigningConfig`, the identity
+      token passed in). Not ported: `identity_credential.go`,
+      `identity_signer.go` and `identity_tlog.go`, which are stubs
+      returning "not implemented" in v1.4.1 (experimental v2 bundles);
+      OIDC token acquisition is not part of `pkg/sign`.
 
 ## Decisions
 
@@ -436,6 +444,13 @@ sorted signed attributes and the root EKU check, released as 0.3.0. The
     `email_verified`, null included, fails as oauthflow's `stringAsBool`
     does), and rejects a response over 1 MiB like the TSA client.
     `pem.Decode` is mirrored as "the first PEM block, whatever its type".
+  - `Rekor` takes an `HTTPTransport` instead of Go's injectable rekor
+    clients (`RekorClient`, `RekorV2Client`). Rekor v1 requests use the
+    shared retry policy (Go's generated client retries through
+    retryablehttp with the same retry count) and, as Go's client, only the
+    scheme and host of the base URL. Rekor v2 requests are not retried and
+    always time out after 30 s, as sigstore-go passes neither option to
+    the rekor-tiles client.
   - `TimestampAuthority.timestamp(signature:)` (Go `GetTimestamp`) rejects
     a response over 1 MiB; Go reads only the first 1 MiB, which then fails
     to parse.
@@ -593,6 +608,15 @@ sorted signed attributes and the root EKU check, released as 0.3.0. The
   certificates ourselves; deferred.
 
 ## Spec questions
+
+- Rekor v1 DSSE uploads: rekor's client-side `verifyEnvelope` loads the
+  key with SHA-256 (`signature.LoadVerifier(key, crypto.SHA256)`), so a
+  DSSE envelope signed with P-384/SHA-384 or P-521/SHA-512 fails before
+  upload with sigstore-go too. Mirrored and tested.
+- Rekor v2 uploads (`getRekorV2TLE`) put the verifier in `x509Certificate`
+  only when the bundle has a single certificate; with a certificate chain
+  the leaf's DER goes in `publicKey.rawBytes`. Mirrored; worth raising
+  upstream.
 
 - sigstore-go signs with the RSA-PSS algorithms (`PKIX_RSA_PSS_*`) by
   passing a `crypto.Hash` to `rsa.PrivateKey.Sign`, which makes a PKCS #1
