@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Runs the sigstore-conformance verify tests against sigstore-swift-conformance.
+# Runs the sigstore-conformance tests against sigstore-swift-conformance.
 #
 #   scripts/run-conformance.sh [pytest args...]   e.g. -k happy-path -rA
 #
 # Env: CONFORMANCE_REF (default: v0.0.29, as pinned in CI),
 #      CONFORMANCE_DIR (checkout + venv cache, default .build/sigstore-conformance).
-# Requires git and uv (brew install uv). Signing tests are skipped; the
+# Requires git and uv (brew install uv). Runs the signing tests too; the
 # expected failures in .github/conformance-xfail.txt are strict xfails.
 set -euo pipefail
 
@@ -35,8 +35,16 @@ if [ ! -x "$DIR/env/bin/python" ]; then
 fi
 VIRTUAL_ENV="$DIR/env" uv pip install -q --requirement "$DIR/suite/requirements.txt"
 
+# The signing tests verify bundles (and fetch the trusted root and signing
+# config) with the suite's sigstore-python selftest client.
+if [ ! -x "$DIR/selftest-env/bin/python" ]; then
+  uv venv -q --clear "$DIR/selftest-env"
+fi
+VIRTUAL_ENV="$DIR/selftest-env" uv pip install -q --requirement "$DIR/suite/selftest-requirements.txt"
+
 XFAIL="$(sed -e '/^#/d' "$ROOT/.github/conformance-xfail.txt" | xargs)"
 cd "$DIR/suite"
 GHA_SIGSTORE_CONFORMANCE_XFAIL="$XFAIL" GITHUB_WORKSPACE="$DIR/workspace" \
+  GHA_SIGSTORE_CONFORMANCE_SELFTEST_ENV="$DIR/selftest-env" \
   "$DIR/env/bin/python" -m pytest test -q -p no:cacheprovider \
-  --skip-signing --entrypoint="$BIN" "$@"
+  --entrypoint="$BIN" "$@"
