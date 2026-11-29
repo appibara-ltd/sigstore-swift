@@ -6,14 +6,14 @@
 [![Swift versions](https://img.shields.io/endpoint?url=https%3A%2F%2Fswiftpackageindex.com%2Fapi%2Fpackages%2Fappibara-ltd%2Fsigstore-swift%2Fbadge%3Ftype%3Dswift-versions)](https://swiftpackageindex.com/appibara-ltd/sigstore-swift)
 [![Platforms](https://img.shields.io/endpoint?url=https%3A%2F%2Fswiftpackageindex.com%2Fapi%2Fpackages%2Fappibara-ltd%2Fsigstore-swift%2Fbadge%3Ftype%3Dplatforms)](https://swiftpackageindex.com/appibara-ltd/sigstore-swift)
 
-A Swift library for verifying [Sigstore](https://www.sigstore.dev)
+A Swift library for verifying and creating [Sigstore](https://www.sigstore.dev)
 signatures and attestations, such as GitHub artifact attestations. It checks
 the signing certificate, transparency log entries and timestamps against
-trusted roots fetched securely over TUF. Runs on macOS, Linux and Windows.
+trusted roots fetched securely over TUF, and signs with Fulcio, Rekor and
+timestamp authorities. Runs on macOS, Linux and Windows.
 
-It is a port of the verification side of
-[sigstore-go](https://github.com/sigstore/sigstore-go), the Go Sigstore
-library. **Early development: not yet security-reviewed; do not rely on it
+It is a port of [sigstore-go](https://github.com/sigstore/sigstore-go), the
+Go Sigstore library: verification (`pkg/verify`) and signing (`pkg/sign`). **Early development: not yet security-reviewed; do not rely on it
 for production decisions.**
 
 Status and roadmap: [PROGRESS.md](PROGRESS.md).
@@ -29,7 +29,7 @@ Add the package to your `Package.swift` (releases and notes:
 [GitHub Releases](https://github.com/appibara-ltd/sigstore-swift/releases)):
 
 ```swift
-.package(url: "https://github.com/appibara-ltd/sigstore-swift.git", .upToNextMinor(from: "0.3.0"))
+.package(url: "https://github.com/appibara-ltd/sigstore-swift.git", .upToNextMinor(from: "0.4.0"))
 ```
 
 and depend on the `Sigstore` product (or a single module, such as
@@ -83,6 +83,50 @@ guard result.statement?.predicateType == "https://slsa.dev/provenance/v1" else {
 }
 ```
 
+## Signing
+
+Signing mirrors sigstore-go's `sign.Bundle`: an ephemeral key, a
+certificate from Fulcio for an OIDC identity token, an entry in Rekor and
+an RFC 3161 timestamp. The services come from the public-good signing
+config, fetched over TUF. Getting the identity token (an OIDC flow, or
+the ambient token of a CI provider) is up to the caller, as in
+sigstore-go.
+
+```swift
+import Foundation
+import Sigstore
+
+let signingConfig = try await fetchSigningConfig()
+let trustedRoot = try await fetchTrustedRoot()
+let now = Date()
+
+let fulcio = try selectService(
+    signingConfig.fulcioCertificateAuthorityURLs,
+    supportedAPIVersions: fulcioAPIVersions, currentTime: now)
+let rekors = try selectServices(
+    signingConfig.rekorLogURLs, config: signingConfig.rekorLogURLsConfig,
+    supportedAPIVersions: rekorAPIVersions, currentTime: now)
+let tsas = try selectServices(
+    signingConfig.timestampAuthorityURLs, config: signingConfig.timestampAuthorityURLsConfig,
+    supportedAPIVersions: timestampAuthorityAPIVersions, currentTime: now)
+
+let options = BundleOptions(
+    certificateProvider: Fulcio(options: FulcioOptions(baseURL: fulcio.url)),
+    certificateProviderOptions: CertificateProviderOptions(idToken: identityToken),
+    timestampAuthorities: tsas.map { TimestampAuthority(options: TimestampAuthorityOptions(url: $0.url)) },
+    transparencyLogs: rekors.map {
+        Rekor(options: RekorOptions(baseURL: $0.url, version: $0.majorAPIVersion))
+    },
+    // Verifies the new bundle before returning it.
+    trustedRoot: trustedRoot)
+
+let signed = try await bundle(
+    PlainData(data: artifact),  // or DSSEData(data: statement, payloadType: "application/vnd.in-toto+json")
+    keypair: try EphemeralKeypair(),
+    options: options)
+let bundleJSON = try SigstoreBundle.Bundle(signed).marshalJSON()
+```
+
 ## Using it securely
 
 A successful `verify` only means what the policy asked for. Do:
@@ -123,9 +167,10 @@ let githubTrustedRoot = try await fetchTrustedRootWithOptions(opts)
 
 ## Conformance
 
-The `sigstore-swift-conformance` executable implements the verify half of the
+The `sigstore-swift-conformance` executable implements the
 [sigstore-conformance](https://github.com/sigstore/sigstore-conformance) CLI
-protocol. Run the suite locally (needs `uv`):
+protocol (`sign-bundle` and `verify-bundle`); CI runs the suite against
+production and staging. Run the suite locally (needs `uv`):
 
 ```bash
 scripts/run-conformance.sh
