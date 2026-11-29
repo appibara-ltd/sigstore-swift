@@ -427,7 +427,10 @@ sorted signed attributes and the root EKU check, released as 0.3.0. The
     plus semgrep/semgrep-rules' Swift rules at a pinned commit). The first
     run's findings were all safe by construction and are annotated with the
     reason, except `downloadTarget` with emptied hashes, which now throws
-    instead of trapping.
+    instead of trapping. Semgrep's SARIF keeps those `nosemgrep` findings,
+    marked suppressed (state `accepted`), and code scanning opened them as
+    alerts, so the job drops accepted suppressions before uploading;
+    anything else, and every finding that fails the scan, is uploaded.
   - `SECURITY.md` points to GitHub private vulnerability reporting, and
     sends Sigstore issues to security@sigstore.dev (sigstore/.github
     `SECURITY.md`).
