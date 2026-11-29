@@ -99,6 +99,30 @@ jobs:
             --sarif --output semgrep.sarif --error Sources || status=$?
           echo "status=$status" >> "$GITHUB_OUTPUT"
 
+      # Semgrep keeps `nosemgrep` findings in the SARIF, marked suppressed,
+      # and code scanning opens them as alerts anyway. Upload only the
+      # findings that fail the scan; each suppression has its reason in the
+      # source.
+      - name: Drop suppressed findings
+        if: always() && hashFiles('semgrep.sarif') != ''
+        run: |
+          python3 - <<'EOF'
+          import json
+          with open("semgrep.sarif") as f:
+              sarif = json.load(f)
+          for run in sarif["runs"]:
+              results = run.get("results", [])
+              kept = [
+                  r for r in results
+                  if not r.get("suppressions")
+                  or any(s.get("state", "accepted") != "accepted" for s in r["suppressions"])
+              ]
+              print(f"{len(results) - len(kept)} suppressed, {len(kept)} kept")
+              run["results"] = kept
+          with open("semgrep.sarif", "w") as f:
+              json.dump(sarif, f)
+          EOF
+
       - name: Upload to code scanning
         if: always() && hashFiles('semgrep.sarif') != ''
         uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
