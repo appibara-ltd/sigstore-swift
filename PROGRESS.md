@@ -2,9 +2,15 @@
 
 Continuity log. Update at the end of every session.
 
-## Status (2026-11-28, session 1, part 17)
+## Status (2026-11-29, session 1, part 18)
 
-**Signing started (stage 1 of `pkg/sign`), new module `SigstoreSign`:**
+**Signing done, 0.4.0 prepared (not tagged):** all five `pkg/sign` stages
+are on `main` (PRs #4-#8). The README documents signing (example
+compile-checked) and installs `from: "0.4.0"`. Next: the user tags 0.4.0
+on `main`; `release.yml` attests and publishes it (the first immutable
+release).
+
+**Signing (`pkg/sign`), new module `SigstoreSign`:**
 `Keypair`, `EphemeralKeypair` (ECDSA P-256/384/521, RSA PKCS #1 v1.5 and
 the PSS algorithms, Ed25519), `Content` (`PlainData`, `DSSEData`), the
 provider protocols (`CertificateProvider`, `CertificateChainProvider`,
@@ -346,7 +352,8 @@ Done: 0.2.0 tagged and released; appitool `self-update` integration
 (embedded GitHub TUF root, sigstore-swift first, `gh` cross-check);
 `SigningConfig` (`pkg/root`), BER TimeStampTokens, embedded test data,
 sorted signed attributes and the root EKU check, released as 0.3.0. The
-`downloadTarget` fix and the doc comments, released as 0.3.1.
+`downloadTarget` fix and the doc comments, released as 0.3.1. Signing
+(`pkg/sign`, all five stages below), to be released as 0.4.0.
 
 1. **Hardening before announcing.** Watch the weekly fuzz runs (Mondays
    03:00 UTC, 15 min per target). Then a security review, with a human
