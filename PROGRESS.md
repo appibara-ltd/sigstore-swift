@@ -300,6 +300,24 @@ sets in certificates, and **ML-DSA-44** at least for leaf keys.
 - The v2 verifiers (`IdentityVerifier`, `PKIVerifier`, `KeyVerifier`)
   throw "not implemented", as in sigstore-go v1.4.1.
 
+### Replacing hand-written cryptography (checked 2026-11-30)
+
+The pure-Swift cryptography exists only because swift-crypto lacks it
+(Decisions: "Cryptography swift-crypto lacks"). Each piece is replaced
+by swift-crypto, and the hand-written code deleted, once upstream ships
+it in a release. On replacing, keep the Go and NIST vectors as tests of
+the swift-crypto path, and keep the fail-closed deviations listed in
+Decisions (strict Ed25519 encodings, RSA modulus bounds) as checks around
+the upstream call.
+
+| Module | Missing in swift-crypto | Upstream | Trigger |
+| --- | --- | --- | --- |
+| `SigstoreMLDSA` (FIPS 204 verify, SHAKE) | ML-DSA-44 (65/87 exist, from CryptoKit on Apple platforms, macOS 26 at runtime, which is this package's minimum) | apple/swift-crypto #422 "Add ML-DSA-44 to CryptoExtras": open, awaiting review, last activity 2026-08-17 | #422 released: verify 44/65/87 through swift-crypto, delete `SigstoreMLDSA`. Certificates also need swift-certificates #312 (65/87) and a follow-up for 44 (see "ML-DSA in X.509" above). |
+| `SigstoreCryptoExtras` Ed25519ph (`Ed25519ph.swift`, `Edwards25519.swift`, `Field25519.swift`) | Ed25519ph/ctx | apple/swift-crypto #429 "ed25519ctx/ph support": closed not planned 2026-02-23; maintainers want BoringSSL support first, which the requester raised with BoringSSL | BoringSSL gains Ed25519ph and swift-crypto exposes it. Until then the code stays. |
+| `SigstoreCryptoExtras` RSA (`RSA.swift`, `DERReader.swift`; `BigUInt.swift` is shared with Ed25519ph and goes with the last of the two) | Verifying PKCS#1 v1.5/PSS over caller-supplied digest bytes (`_RSA.Signing.PublicKey` takes only swift-crypto's own `Digest` values); PSS salt-length auto-detection (go-tuf keys) | None found (searched 2026-11-30). Could be proposed upstream | swift-crypto accepts raw digests (and auto-detected salts, or TUF keys move to a fixed salt): delete the RSA code. |
+
+Re-check these upstream items before each release.
+
 ### Fixtures
 
 `Tests/SigstoreTests/Fixtures/appitool-v0.11.0/` from
@@ -382,6 +400,11 @@ sorted signed attributes and the root EKU check, released as 0.3.0. The
    and bump the dependency; ML-DSA-44 (sigstore-go's leaf key) also needs
    swift-crypto #422 and a swift-certificates follow-up. Re-check both PRs
    before starting.
+5. **Replace the hand-written cryptography with swift-crypto** as upstream
+   ships it: ML-DSA-44 (swift-crypto #422), Ed25519ph (needs BoringSSL
+   first; swift-crypto #429 closed), RSA over a raw digest (no upstream
+   issue yet; could be proposed). Triggers and steps: "Replacing
+   hand-written cryptography" above.
 4. **Signing** (sigstore-go `pkg/sign`), in stages, each its own PR:
    1. done: keys, content, provider protocols, `bundle` (no network);
    2. done: `TimestampAuthority` (`timestamping.go`) with retries and user
