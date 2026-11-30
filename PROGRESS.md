@@ -374,9 +374,10 @@ sorted signed attributes and the root EKU check, released as 0.3.0. The
 (`pkg/sign`, all five stages below), to be released as 0.4.0.
 
 1. **Hardening before announcing.** Watch the weekly fuzz runs (Mondays
-   03:00 UTC, 15 min per target). Then a security review, with a human
-   review of the hand-written cryptography (ML-DSA, Ed25519ph, RSA) and
-   the parsers (protojson, DER/CMS, signed notes, TUF metadata).
+   03:00 UTC, 15 min per target, one parallel job each). Then a security
+   review, with a human review of the hand-written cryptography
+   (ML-DSA, Ed25519ph, RSA) and the parsers (protojson, DER/CMS, signed
+   notes, TUF metadata).
 2. **Repository hygiene as in sigstore-go**: added `scorecard.yml`,
    `codeql.yml`, `depsreview.yml`, `.github/dependabot.yml` and
    `SECURITY.md`; actions were already pinned by SHA. Left: the user
@@ -400,7 +401,7 @@ sorted signed attributes and the root EKU check, released as 0.3.0. The
    and bump the dependency; ML-DSA-44 (sigstore-go's leaf key) also needs
    swift-crypto #422 and a swift-certificates follow-up. Re-check both PRs
    before starting.
-5. **Replace the hand-written cryptography with swift-crypto** as upstream
+4. **Replace the hand-written cryptography with swift-crypto** as upstream
    ships it: ML-DSA-44 (swift-crypto #422), Ed25519ph (needs BoringSSL
    first; swift-crypto #429 closed), RSA over a raw digest (no upstream
    issue yet; could be proposed). Triggers and steps: "Replacing
