@@ -4,9 +4,16 @@
 # swift.org Linux toolchain ships libFuzzer; Xcode's does not).
 #
 #   FUZZ_SECONDS=600 scripts/fuzz.sh [target ...]
+#   scripts/fuzz.sh --list    # print the default targets as a JSON array
 #
 # Crashes and slow inputs are written to .build/fuzz/artifacts/<target>/.
 set -euo pipefail
+
+ALL_TARGETS=(json protojson bundle trustedroot statement rfc3161 note tuf pathmatch mldsa)
+if [ "${1:-}" = "--list" ]; then
+  printf '%s\n' "${ALL_TARGETS[@]}" | python3 -c 'import json, sys; print(json.dumps(sys.stdin.read().split()))'
+  exit 0
+fi
 
 command -v python3 >/dev/null || { echo "fuzz.sh needs python3 (seed extraction)" >&2; exit 1; }
 
@@ -15,7 +22,7 @@ OUT="$ROOT/.build/fuzz"
 SECONDS_PER_TARGET="${FUZZ_SECONDS:-30}"
 TARGETS=("$@")
 if [ ${#TARGETS[@]} -eq 0 ]; then
-  TARGETS=(json protojson bundle trustedroot statement rfc3161 note tuf pathmatch mldsa)
+  TARGETS=("${ALL_TARGETS[@]}")
 fi
 
 swift build -c release --package-path "$ROOT/Fuzz" --scratch-path "$OUT/build" \

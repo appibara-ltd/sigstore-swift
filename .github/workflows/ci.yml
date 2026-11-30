@@ -84,8 +84,11 @@ jobs:
         run: git diff --exit-code
 
   # libFuzzer over the hand-written parsers (scripts/fuzz.sh): 30 s per
-  # target on pushes and PRs, 15 min per target on the weekly schedule.
+  # target on pushes and PRs (one job, the required `fuzz` check), and
+  # 15 min per target on the weekly schedule, one job per target in
+  # parallel (fuzz-weekly).
   fuzz:
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-24.04
     container: swift:6.4-noble
     steps:
@@ -98,14 +101,53 @@ jobs:
       - name: Install python3
         run: apt-get update -qq && apt-get install -y -qq python3 >/dev/null
       - name: Fuzz
-        env:
-          FUZZ_SECONDS: ${{ github.event_name == 'schedule' && '900' || '30' }}
         run: scripts/fuzz.sh
       - name: Upload failing inputs
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: fuzz-artifacts
+          path: .build/fuzz/artifacts
+
+  fuzz-targets:
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-24.04
+    outputs:
+      targets: ${{ steps.list.outputs.targets }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: List fuzz targets
+        id: list
+        run: echo "targets=$(scripts/fuzz.sh --list)" >> "$GITHUB_OUTPUT"
+
+  fuzz-weekly:
+    needs: fuzz-targets
+    strategy:
+      fail-fast: false
+      matrix:
+        target: ${{ fromJSON(needs.fuzz-targets.outputs.targets) }}
+    runs-on: ubuntu-24.04
+    container: swift:6.4-noble
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install python3
+        run: apt-get update -qq && apt-get install -y -qq python3 >/dev/null
+      - name: Fuzz ${{ matrix.target }}
+        env:
+          FUZZ_SECONDS: "900"
+          TARGET: ${{ matrix.target }}
+        run: scripts/fuzz.sh "$TARGET"
+      - name: Upload failing inputs
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fuzz-artifacts-${{ matrix.target }}
           path: .build/fuzz/artifacts
 
   conformance:
