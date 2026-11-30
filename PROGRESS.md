@@ -442,7 +442,12 @@ sorted signed attributes and the root EKU check, released as 0.3.0. The
     tag creation is limited to the repository admin role (rulesets cannot
     name a single user). Immutable releases are enabled (releases from
     0.4.0 on; 0.1.0-0.3.0 stay mutable). Changes reach `main` through pull
-    requests (user decision, 2026-11-28).
+    requests (user decision, 2026-11-28). By 2026-11-30 the `main` ruleset
+    also requires one approval and status checks; `.github/CODEOWNERS`
+    makes both maintainers owners of every path, so turning on "Require
+    review from Code Owners" means the other maintainer approves each PR.
+    Two required approvals (Scorecard's maximum) is not used: it would
+    need two reviewers besides the author.
   - Static analysis of the Swift code (CodeQL lacks Swift 6.4):
     `static-analysis.yml` runs SwiftLint 0.65.1 (`.swiftlint.yml`: style
     rules off, since the code mirrors Go names; force unwraps/tries, lossy

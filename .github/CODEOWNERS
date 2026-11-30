@@ -1,0 +1,5 @@
+# Code owners (https://docs.github.com/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners).
+# Every path is owned by both maintainers. A PR author's own approval does
+# not count, so with "Require review from Code Owners" on, each PR needs
+# the other maintainer's approval.
+* @tumerorkun @edahazaltumer
