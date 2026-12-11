@@ -1,13 +1,13 @@
 {
-  "originHash" : "bf62ef7a9cc2ed1f7283eba3a4fef49cceeadc7302af83304eca795b8a011fe8",
+  "originHash" : "af426ad01b842fad34a218906b8dc7e013fd4e0ed3d7a5530181599529791a19",
   "pins" : [
     {
       "identity" : "swift-asn1",
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/apple/swift-asn1.git",
       "state" : {
-        "revision" : "97fd57437fc94cfa6b62f2b8f84c50f433534e17",
-        "version" : "1.7.5"
+        "revision" : "811e7af3a1829600a9bc34e03ff70d2e849c28c7",
+        "version" : "1.7.6"
       }
     },
     {
@@ -33,8 +33,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/apple/swift-protobuf.git",
       "state" : {
-        "revision" : "fed2f76413026cb0ae90999a8c9116949dfe6aa6",
-        "version" : "1.41.0"
+        "revision" : "e4042831ebb4b6774a88d8c7fa75df6e1b25cd1b",
+        "version" : "1.42.1"
       }
     }
   ],
