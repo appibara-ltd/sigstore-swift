@@ -22,14 +22,17 @@ public enum SigstorePublicKey: Sendable, Hashable {
     /// Parses a DER SubjectPublicKeyInfo (Go `x509.ParsePKIXPublicKey`).
     public init<D: DataProtocol>(spki: D) throws {
         let bytes = Array(spki)
-        if let key = try? Certificate.PublicKey(derEncoded: bytes) {
-            self = .x509(key)
+        // ML-DSA first: swift-certificates >= 1.22 also parses ML-DSA-65/87
+        // keys, but SignatureVerifier verifies ML-DSA only through
+        // SigstoreMLDSA (which also covers ML-DSA-44).
+        if let mldsa = try? Self.parseMLDSA(bytes) {
+            self = .mlDSA(mldsa)
             return
         }
-        guard let mldsa = try? Self.parseMLDSA(bytes) else {
+        guard let key = try? Certificate.PublicKey(derEncoded: bytes) else {
             throw SigstoreError("failed to parse public key: unsupported or malformed SubjectPublicKeyInfo")
         }
-        self = .mlDSA(mldsa)
+        self = .x509(key)
     }
 
     /// RFC 9881: SEQUENCE { SEQUENCE { id-ml-dsa-* } , BIT STRING pk }.

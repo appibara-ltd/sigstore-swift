@@ -1,5 +1,6 @@
 import Crypto
 import Foundation
+import _CryptoExtras
 
 /// An RSA public key (n, e) validated the way Go's crypto/rsa validates keys
 /// before verification (`checkPublicKey` in crypto/internal/fips140/rsa and
@@ -39,6 +40,8 @@ public struct RSAPublicKeyComponents: Sendable {
     var modulusByteCount: Int { (bitLength + 7) / 8 }
 
     let context: MontgomeryContext
+    /// The same key in swift-crypto, which verifies PKCS#1 v1.5 (BoringSSL).
+    let swiftCryptoKey: _RSA.Signing.PublicKey
 
     /// `modulus` and `exponent` are unsigned big-endian integers; leading zero
     /// bytes are ignored.
@@ -62,6 +65,33 @@ public struct RSAPublicKeyComponents: Sendable {
         self.modulus = n
         self.exponent = eValue
         self.context = MontgomeryContext(modulus: limbs)
+        // Go accepts 1024-bit keys; swift-crypto needs the `unsafe` init for
+        // keys under 2048 bits. The checks above are stricter than its own.
+        do {
+            self.swiftCryptoKey = try _RSA.Signing.PublicKey(
+                unsafeDERRepresentation: Self.pkcs1DER(modulus: n, exponent: e))
+        } catch {
+            throw Error.malformedDER("swift-crypto rejected the key: \(error)")
+        }
+    }
+
+    /// DER `RSAPublicKey ::= SEQUENCE { modulus INTEGER, publicExponent
+    /// INTEGER }` for unsigned big-endian `modulus` and `exponent` without
+    /// leading zeros.
+    static func pkcs1DER(modulus: [UInt8], exponent: [UInt8]) -> [UInt8] {
+        func tlv(_ tag: UInt8, _ body: [UInt8]) -> [UInt8] {
+            var length: [UInt8] = []
+            if body.count < 0x80 {
+                length = [UInt8(body.count)]
+            } else {
+                var n = body.count
+                while n > 0 { length.insert(UInt8(n & 0xff), at: 0); n >>= 8 }
+                length.insert(0x80 | UInt8(length.count), at: 0)
+            }
+            return [tag] + length + body
+        }
+        func integer(_ v: [UInt8]) -> [UInt8] { tlv(0x02, v.first.map { $0 & 0x80 != 0 } == true ? [0] + v : v) }
+        return tlv(0x30, integer(modulus) + integer(exponent))
     }
 
     /// Parses a DER `RSAPublicKey ::= SEQUENCE { modulus INTEGER,
@@ -90,8 +120,10 @@ public struct RSAPublicKeyComponents: Sendable {
 }
 
 /// RSA signature verification over a precomputed digest, mirroring Go's
-/// `crypto/rsa.VerifyPKCS1v15` and `VerifyPSS` (Go 1.27). swift-crypto's
-/// `_RSA.Signing.PublicKey` only accepts its own `Digest` values.
+/// `crypto/rsa.VerifyPKCS1v15` and `VerifyPSS` (Go 1.27). PKCS#1 v1.5 goes
+/// through swift-crypto (>= 5.4.0, unchecked-payload verification); PSS is
+/// hand-written, as swift-crypto verifies PSS only over its own `Digest`
+/// values and has no salt-length auto-detection.
 public enum RSADigestVerifier {
     /// The digest algorithms accepted for RSA verification.
     public enum Hash: Sendable, CaseIterable {
@@ -136,41 +168,25 @@ public enum RSADigestVerifier {
         }
     }
 
-    /// RSASSA-PKCS1-v1_5 verification (RFC 8017 §8.2.2) with EMSA-PKCS1-v1_5
-    /// encoding (§9.2) of a precomputed digest. Returns false on any
-    /// malformed input.
+    /// RSASSA-PKCS1-v1_5 verification (RFC 8017 §8.2.2) of a precomputed
+    /// digest, as Go's `rsa.VerifyPKCS1v15`. swift-crypto (BoringSSL
+    /// `RSA_verify_raw`) checks the signature length and range and the
+    /// EMSA-PKCS1-v1_5 padding; the recovered payload must equal
+    /// DigestInfo || digest (§9.2). Returns false on any malformed input.
     public static func isValidPKCS1v15(
         _ signature: some DataProtocol,
         digest: some DataProtocol,
         hash: Hash,
         key: RSAPublicKeyComponents
     ) -> Bool {
-        let signature = Array(signature)
         let digest = Array(digest)
-        let k = key.modulusByteCount
         // Go's VerifyPKCS1v15: "input must be hashed message".
         guard digest.count == hash.digestLength else { return false }
-
-        // §8.2.2 step 1: length check.
-        guard signature.count == k else { return false }
-
-        // §8.2.2 step 2: s = OS2IP(S); m = RSAVP1((n, e), s) (fails if
-        // s >= n); EM = I2OSP(m, k).
-        guard let em = key.publicOperation(signature) else { return false }
-
-        // §8.2.2 step 3 / §9.2: EM' = 0x00 || 0x01 || PS || 0x00 || T with
-        // T = DigestInfo || H and PS at least 8 octets of 0xff (step 3:
-        // "intended encoded message length too short" if k < tLen + 11).
-        let t = hash.digestInfoPrefix + digest
-        guard k >= t.count + 11 else { return false }
-        var expected = [UInt8](repeating: 0xff, count: k)
-        expected[0] = 0x00
-        expected[1] = 0x01
-        expected[k - t.count - 1] = 0x00
-        expected.replaceSubrange((k - t.count)..<k, with: t)
-
-        // §8.2.2 step 4: compare EM and EM'.
-        return em == expected
+        // §8.2.2 step 1 (BoringSSL checks it too).
+        guard signature.count == key.modulusByteCount else { return false }
+        return key.swiftCryptoKey.isValidSignature(
+            _RSA.Signing.RSASignature(rawRepresentation: signature),
+            forUnsafeUncheckedPKCS1v1_5Payload: hash.digestInfoPrefix + digest)
     }
 
     /// RSASSA-PSS verification (RFC 8017 §8.1.2) with EMSA-PSS (§9.1.2) and

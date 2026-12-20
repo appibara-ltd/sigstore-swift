@@ -19,8 +19,8 @@ let package = Package(
         .library(name: "SigstoreCryptoExtras", targets: ["SigstoreCryptoExtras"]),
     ],
     dependencies: [
-        .package(url: "https://github.com/apple/swift-crypto.git", "3.12.0"..<"6.0.0"),
-        .package(url: "https://github.com/apple/swift-certificates.git", from: "1.21.0"),
+        .package(url: "https://github.com/apple/swift-crypto.git", "5.4.0"..<"6.0.0"),
+        .package(url: "https://github.com/apple/swift-certificates.git", from: "1.23.1"),
         .package(url: "https://github.com/apple/swift-asn1.git", from: "1.7.0"),
         .package(url: "https://github.com/apple/swift-protobuf.git", from: "1.41.0"),
     ],
@@ -84,7 +84,10 @@ let package = Package(
         // (Options.Hash) and crypto/rsa, which swift-crypto does not expose.
         .target(
             name: "SigstoreCryptoExtras",
-            dependencies: [.product(name: "Crypto", package: "swift-crypto")]
+            dependencies: [
+                .product(name: "Crypto", package: "swift-crypto"),
+                .product(name: "_CryptoExtras", package: "swift-crypto"),
+            ]
         ),
         // Mirrors sigstore-go pkg/tuf (with go-tuf v2's metadata/updater).
         .target(
