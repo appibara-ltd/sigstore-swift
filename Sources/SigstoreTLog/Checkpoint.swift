@@ -68,25 +68,21 @@ public struct SignedNote: Sendable {
     }
 
     /// Mirrors `SignedNote.Verify`: every signature must carry the verifier's
-    /// key hint and verify over the note text. ECDSA/RSA verify against
-    /// SHA-256(note) regardless of the verifier's configured hash.
+    /// key hint and verify over the note text with the verifier's configured
+    /// hash (rekor v1.6.6, #3124: no longer always SHA-256). Only RSA, ECDSA
+    /// and Ed25519 keys are accepted.
     public func verify(_ verifier: SignatureVerifier) -> Bool {
         guard !signatures.isEmpty else { return false }
+        switch verifier.key {
+        case .rsaPKCS1v15, .ecdsaP256, .ecdsaP384, .ecdsaP521, .ed25519, .ed25519ph: break
+        case .mlDSA: return false
+        }
         let msg = Data(note.utf8)
         let pkHash = SHA256.hash(data: verifier.publicKey.pkixBytes).prefix(4)
             .reduce(UInt32(0)) { $0 << 8 | UInt32($1) }
-        let sha256Verifier: SignatureVerifier
-        if verifier.isEd25519 {
-            sha256Verifier = verifier
-        } else {
-            guard let v = try? SignatureVerifier(publicKey: verifier.publicKey, hashFunction: .sha256) else {
-                return false
-            }
-            sha256Verifier = v
-        }
         for sig in signatures {
             guard sig.hash == pkHash else { return false }
-            guard sha256Verifier.verify(signature: sig.signature, message: msg) else { return false }
+            guard verifier.verify(signature: sig.signature, message: msg) else { return false }
         }
         return true
     }

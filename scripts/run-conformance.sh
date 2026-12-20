@@ -3,16 +3,16 @@
 #
 #   scripts/run-conformance.sh [pytest args...]   e.g. -k happy-path -rA
 #
-# Env: CONFORMANCE_REF (default: v0.0.29, as pinned in CI),
+# Env: CONFORMANCE_REF (default: v0.0.30, as pinned in CI),
 #      CONFORMANCE_DIR (checkout + venv cache, default .build/sigstore-conformance).
 # Requires git and uv (brew install uv). Runs the signing tests too; the
 # expected failures in .github/conformance-xfail.txt are strict xfails.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-REF="${CONFORMANCE_REF:-21533cde107c734ebc153c3e3a24d75fc9811a36}"
+REF="${CONFORMANCE_REF:-63382bb64ff1050926b7d86b859be95f61995938}"
 DIR="${CONFORMANCE_DIR:-$ROOT/.build/sigstore-conformance}"
-TRACKER_REF="f5ef7e3a49c5b9aa2a5c8f9591e2c9feb1939060" # pinned in the action at v0.0.29
+TRACKER_REF="f5ef7e3a49c5b9aa2a5c8f9591e2c9feb1939060" # pinned in the action at v0.0.30
 
 swift build --package-path "$ROOT" --product sigstore-swift-conformance
 BIN="$(swift build --package-path "$ROOT" --show-bin-path)/sigstore-swift-conformance"
