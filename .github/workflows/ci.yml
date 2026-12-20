@@ -169,12 +169,12 @@ jobs:
 
       # As sigstore-go's conformance.yml: production, then staging (which
       # runs only the signing tests).
-      - uses: sigstore/sigstore-conformance@21533cde107c734ebc153c3e3a24d75fc9811a36 # v0.0.29
+      - uses: sigstore/sigstore-conformance@63382bb64ff1050926b7d86b859be95f61995938 # v0.0.30
         with:
           entrypoint: ${{ github.workspace }}/.build/release/sigstore-swift-conformance
           xfail: ${{ steps.xfail.outputs.list }}
 
-      - uses: sigstore/sigstore-conformance@21533cde107c734ebc153c3e3a24d75fc9811a36 # v0.0.29
+      - uses: sigstore/sigstore-conformance@63382bb64ff1050926b7d86b859be95f61995938 # v0.0.30
         with:
           entrypoint: ${{ github.workspace }}/.build/release/sigstore-swift-conformance
           environment: staging

@@ -1,3 +1,4 @@
+import Crypto
 import Foundation
 import Sigstore
 import Testing
@@ -94,5 +95,20 @@ struct MLDSAIntegrationTests {
         #expect(k.parameterSet == .mlDSA44)
         // An ML-DSA-65 key declared as ML_DSA_44 is rejected.
         #expect { try TrustedRoot(json: root(v.keys[1].spki)) } throws: { "\($0)".contains("not ML-DSA-44") }
+    }
+
+    /// rekor `SignedNote.Verify` accepts only RSA, ECDSA and Ed25519 keys: a
+    /// Rekor v1 note with a valid ML-DSA signature and key hint is refused.
+    @Test func rekorV1SignedNoteRejectsMLDSA() throws {
+        let c = try vectors().keys[0]
+        let verifier = try SignatureVerifier(spki: try b64(c.spki))
+        let msg = try b64(c.message), sig = try b64(c.signature)
+        #expect(verifier.verify(signature: sig, message: msg))
+        var sn = try SignedNote(text: "note\n\n\u{2014} someone AAAAAAA=\n")
+        sn.note = String(decoding: msg, as: UTF8.self)
+        sn.signatures[0].hash = Crypto.SHA256.hash(data: verifier.publicKey.pkixBytes).prefix(4)
+            .reduce(UInt32(0)) { $0 << 8 | UInt32($1) }
+        sn.signatures[0].signature = sig
+        #expect(!sn.verify(verifier))
     }
 }

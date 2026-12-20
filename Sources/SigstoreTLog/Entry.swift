@@ -282,11 +282,13 @@ public func verifySET(_ entry: Entry, verifiers: [String: TransparencyLog]) thro
     if start > integrated || (tlog.validityPeriodEnd.map { $0 < integrated } ?? false) {
         throw SigstoreError("rekor log public key not valid at payload integrated time")
     }
-    // Go: ecdsa.VerifyASN1(key, sha256(canonical), set) — ECDSA keys only.
-    let verifier = try SignatureVerifier(publicKey: tlog.publicKey, hashFunction: .sha256)
-    switch verifier.key {
-    case .ecdsaP256, .ecdsaP384, .ecdsaP521: break
-    default: throw SigstoreError("unsupported public key type for SET verification")
+    // Go (v1.4.2, #724): signature.LoadVerifier(key, SignatureHashFunc), so
+    // the SET is verified with the log's own key type and hash.
+    let verifier: SignatureVerifier
+    do {
+        verifier = try SignatureVerifier(publicKey: tlog.publicKey, hashFunction: tlog.signatureHashFunc)
+    } catch {
+        throw SigstoreError("loading verifier", underlying: error)
     }
     guard let set = entry.signedEntryTimestamp,
         verifier.verify(signature: set, message: payload.canonicalJSON())
