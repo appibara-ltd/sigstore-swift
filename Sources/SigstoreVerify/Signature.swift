@@ -151,21 +151,28 @@ func compatSignatureVerifier(_ leafCert: Certificate, enableCompat: Bool, isDSSE
     }
 }
 
-/// Mirrors `getSignatureVerifier`.
+/// Mirrors `getSignatureVerifier` (sigstore-go v1.4.2, #715: ML-DSA keys
+/// are refused for v0.x bundles, as `bundle(_:keypair:options:)` refuses to
+/// sign them).
 func getSignatureVerifier(
     _ sigContent: any SignatureContent,
     _ verificationContent: any VerificationContent,
     _ tm: any TrustedMaterial,
     enableCompat: Bool
 ) throws -> CompatVerifier {
+    let verifier: CompatVerifier
     if let leafCert = verificationContent.certificate {
-        return try compatSignatureVerifier(
+        verifier = try compatSignatureVerifier(
             leafCert, enableCompat: enableCompat, isDSSE: sigContent.envelopeContent != nil)
+    } else if let pk = verificationContent.publicKey {
+        verifier = CompatVerifier(verifiers: [try tm.publicKeyVerifier(pk.hint).verifier])
+    } else {
+        throw SigstoreError("no public key or certificate found")
     }
-    if let pk = verificationContent.publicKey {
-        return CompatVerifier(verifiers: [try tm.publicKeyVerifier(pk.hint).verifier])
+    if verifier.verifiers.contains(where: \.isMLDSA) {
+        throw SigstoreError("ML-DSA keys are not supported for v1 bundles")
     }
-    throw SigstoreError("no public key or certificate found")
+    return verifier
 }
 
 /// Mirrors `verifyEnvelope` (go-securesystemslib `EnvelopeVerifier.Verify`

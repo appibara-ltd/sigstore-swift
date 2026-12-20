@@ -94,7 +94,7 @@ public struct SignedNote: Sendable {
         guard !signatures.isEmpty else { return false }
         switch verifier.key {
         case .rsaPKCS1v15, .ecdsaP256, .ecdsaP384, .ecdsaP521, .ed25519, .ed25519ph: break
-        case .mlDSA: return false
+        case .mlDSA, .x509MLDSA: return false
         }
         let msg = Data(note.utf8)
         let pkHash = SHA256.hash(data: verifier.publicKey.pkixBytes).prefix(4)

@@ -69,6 +69,8 @@ public func noteKeyHash(origin: String, verifier: SignatureVerifier) throws -> U
             throw SigstoreError("unsupported ML-DSA parameter set \(k.parameterSet), only ML-DSA-44 is supported")
         }
         digest = SHA256.hash(data: Array(origin.utf8) + [0x0A, 0x06] + Array(k.rawRepresentation))
+    case .x509MLDSA(_, let algorithm):
+        throw SigstoreError("unsupported ML-DSA parameter set \(algorithm), only ML-DSA-44 is supported")
     }
     return digest.prefix(4).reduce(UInt32(0)) { $0 << 8 | UInt32($1) }
 }

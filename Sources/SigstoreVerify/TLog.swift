@@ -271,6 +271,8 @@ func defaultPublicKeyDetails(
         case .mlDSA65: return .mlDsa65
         case .mlDSA87: return .mlDsa87
         }
+    case .x509MLDSA(_, let algorithm):
+        return algorithm == .mldsa65 ? .mlDsa65 : .mlDsa87
     }
 }
 

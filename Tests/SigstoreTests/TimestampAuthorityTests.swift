@@ -285,6 +285,94 @@ struct TimestampAuthorityTests {
         }
     }
 
+    // MARK: ML-DSA-65/87 chains (swift-certificates, timestamp-authority PQC policy)
+
+    private static let pqcPolicy: ASN1ObjectIdentifier = [1, 3, 6, 1, 4, 1, 57264, 2, 1]
+    private static let mlDSA65Chain = TestTSA.Keys(root: .mlDSA65, intermediate: .mlDSA65, leaf: .mlDSA65)
+
+    @Test(arguments: [TSAKey.Kind.mlDSA65, .mlDSA87])
+    func mlDSAChainWithPQCPolicyVerifies(_ kind: TSAKey.Kind) async throws {
+        let tsa = try TestTSA(keys: .init(root: kind, intermediate: kind, leaf: kind))
+        var o = TestTSA.TokenOptions()
+        o.policy = Self.pqcPolicy
+        let result = try await tsa.authority().verify(
+            signedTimestamp: tsa.response(for: artifact, o), signature: Data(artifact))
+        #expect(result.time == TestTSA.defaultTime)
+    }
+
+    /// timestamp-authority `verifyCertPolicyOIDKeyType`: the baseline policy
+    /// OID refuses ML-DSA certificates.
+    @Test func mlDSAChainWithBaselinePolicyFails() async throws {
+        let tsa = try TestTSA(keys: Self.mlDSA65Chain)
+        await expectError("does not support ML-DSA certificates") {
+            _ = try await tsa.authority().verify(
+                signedTimestamp: tsa.response(for: self.artifact), signature: Data(self.artifact))
+        }
+    }
+
+    /// The PQC policy needs every certificate in the chain to be ML-DSA.
+    @Test func pqcPolicyWithClassicalIntermediateFails() async throws {
+        let tsa = try TestTSA(keys: .init(root: .p256, intermediate: .p256, leaf: .mlDSA65))
+        var o = TestTSA.TokenOptions()
+        o.policy = Self.pqcPolicy
+        await expectError("no verified certificate chain matched policy OID") {
+            _ = try await tsa.authority().verify(
+                signedTimestamp: tsa.response(for: self.artifact, o), signature: Data(self.artifact))
+        }
+    }
+
+    @Test func tamperedMLDSASignatureFails() async throws {
+        let tsa = try TestTSA(keys: Self.mlDSA65Chain)
+        var o = TestTSA.TokenOptions()
+        o.policy = Self.pqcPolicy
+        o.tamperSignature = true
+        await expectError("signature verification failed") {
+            _ = try await tsa.authority().verify(
+                signedTimestamp: tsa.response(for: self.artifact, o), signature: Data(self.artifact))
+        }
+    }
+
+    /// pkcs7 `getSignatureAlgorithm`: ML-DSA AlgorithmIdentifier parameters
+    /// must be absent (RFC 9882), not even NULL.
+    @Test func mlDSASignatureAlgorithmWithNullParametersFails() async throws {
+        let tsa = try TestTSA(keys: Self.mlDSA65Chain)
+        var o = TestTSA.TokenOptions()
+        o.policy = Self.pqcPolicy
+        o.signatureParametersNull = true
+        await expectError("parameters must be absent") {
+            _ = try await tsa.authority().verify(
+                signedTimestamp: tsa.response(for: self.artifact, o), signature: Data(self.artifact))
+        }
+    }
+
+    /// The signature algorithm must match the signer's key.
+    @Test(arguments: [
+        ([2, 16, 840, 1, 101, 3, 4, 3, 19] as ASN1ObjectIdentifier, "signature verification failed"),  // ML-DSA-87
+        ([1, 2, 840, 10045, 4, 3, 2] as ASN1ObjectIdentifier, "signature verification failed"),  // ECDSA
+        ([2, 16, 840, 1, 101, 3, 4, 3, 17] as ASN1ObjectIdentifier, "ML-DSA-44"),
+    ])
+    func mismatchedMLDSASignatureAlgorithmFails(_ oid: ASN1ObjectIdentifier, _ message: String) async throws {
+        let tsa = try TestTSA(keys: Self.mlDSA65Chain)
+        var o = TestTSA.TokenOptions()
+        o.policy = Self.pqcPolicy
+        o.signatureOID = oid
+        await expectError(message) {
+            _ = try await tsa.authority().verify(
+                signedTimestamp: tsa.response(for: self.artifact, o), signature: Data(self.artifact))
+        }
+    }
+
+    /// An ML-DSA signature over a P-256 leaf key does not verify.
+    @Test func mlDSAAlgorithmWithClassicalLeafFails() async throws {
+        let tsa = try TestTSA()
+        var o = TestTSA.TokenOptions()
+        o.signatureOID = [2, 16, 840, 1, 101, 3, 4, 3, 18]
+        await expectError("signature verification failed") {
+            _ = try await tsa.authority().verify(
+                signedTimestamp: tsa.response(for: self.artifact, o), signature: Data(self.artifact))
+        }
+    }
+
     /// pkcs7 verifies the signature over the signed attributes re-marshalled
     /// as a DER SET OF (sorted), whatever order they were sent in.
     @Test func unsortedSignedAttributesVerifyOverTheSortedSet() async throws {
@@ -340,6 +428,66 @@ private func expectError(
 
 /// A throwaway TSA PKI (root → intermediate → leaf, P-256) that issues
 /// RFC 3161 TimeStampResp messages, with knobs for negative tests.
+/// A TSA test key: P-256, or ML-DSA-65/87 (swift-crypto) for PQC chains.
+enum TSAKey {
+    case p256(P256.Signing.PrivateKey)
+    case mlDSA65(MLDSA65.PrivateKey)
+    case mlDSA87(MLDSA87.PrivateKey)
+
+    enum Kind { case p256, mlDSA65, mlDSA87 }
+
+    init(_ kind: Kind) throws {
+        switch kind {
+        case .p256: self = .p256(P256.Signing.PrivateKey())
+        case .mlDSA65: self = .mlDSA65(try MLDSA65.PrivateKey())
+        case .mlDSA87: self = .mlDSA87(try MLDSA87.PrivateKey())
+        }
+    }
+
+    var certificateKey: Certificate.PrivateKey {
+        switch self {
+        case .p256(let k): .init(k)
+        case .mlDSA65(let k): .init(k)
+        case .mlDSA87(let k): .init(k)
+        }
+    }
+
+    var publicKey: Certificate.PublicKey {
+        switch self {
+        case .p256(let k): .init(k.publicKey)
+        case .mlDSA65(let k): .init(k.publicKey)
+        case .mlDSA87(let k): .init(k.publicKey)
+        }
+    }
+
+    /// The certificate signature algorithm this key issues with.
+    var signatureAlgorithm: Certificate.SignatureAlgorithm {
+        switch self {
+        case .p256: .ecdsaWithSHA256
+        case .mlDSA65: .mldsa65
+        case .mlDSA87: .mldsa87
+        }
+    }
+
+    /// SignerInfo.signatureAlgorithm OID (ecdsa-with-SHA256, id-ml-dsa-*).
+    var cmsSignatureOID: ASN1ObjectIdentifier {
+        switch self {
+        case .p256: [1, 2, 840, 10045, 4, 3, 2]
+        case .mlDSA65: [2, 16, 840, 1, 101, 3, 4, 3, 18]
+        case .mlDSA87: [2, 16, 840, 1, 101, 3, 4, 3, 19]
+        }
+    }
+
+    /// ECDSA over SHA-256 (DER), or pure ML-DSA with an empty context.
+    func sign(_ bytes: [UInt8]) throws -> [UInt8] {
+        switch self {
+        case .p256(let k): Array(try k.signature(for: bytes).derRepresentation)
+        case .mlDSA65(let k): Array(try k.signature(for: bytes))
+        case .mlDSA87(let k): Array(try k.signature(for: bytes))
+        }
+    }
+}
+
 struct TestTSA {
     static let uri = "https://tsa.test/api/v1/timestamp"
     static let defaultTime = Date(timeIntervalSince1970: 1_750_000_000)
@@ -365,6 +513,17 @@ struct TestTSA {
         var tamperSignature = false
         var wrongMessageDigest = false
         var attributeOrder = AttributeOrder.sorted
+        /// Overrides SignerInfo.signatureAlgorithm (default: the leaf key's).
+        var signatureOID: ASN1ObjectIdentifier?
+        /// Adds NULL parameters to SignerInfo.signatureAlgorithm.
+        var signatureParametersNull = false
+    }
+
+    /// Key types of the root, intermediate and leaf.
+    struct Keys {
+        var root = TSAKey.Kind.p256
+        var intermediate = TSAKey.Kind.p256
+        var leaf = TSAKey.Kind.p256
     }
 
     /// How the signed attributes are sent and signed.
@@ -379,26 +538,32 @@ struct TestTSA {
         case reversedSignedAsSent
     }
 
-    let rootKey = P256.Signing.PrivateKey()
-    let intermediateKey = P256.Signing.PrivateKey()
-    let leafKey = P256.Signing.PrivateKey()
+    let rootKey: TSAKey
+    let intermediateKey: TSAKey
+    let leafKey: TSAKey
     let root: Certificate
     let intermediate: Certificate
     let leaf: Certificate
 
-    init(leaf leafOptions: LeafOptions = .init(), intermediateEKUs: [ExtendedKeyUsage.Usage]? = nil) throws {
+    init(
+        leaf leafOptions: LeafOptions = .init(), intermediateEKUs: [ExtendedKeyUsage.Usage]? = nil,
+        keys: Keys = .init()
+    ) throws {
+        rootKey = try TSAKey(keys.root)
+        intermediateKey = try TSAKey(keys.intermediate)
+        leafKey = try TSAKey(keys.leaf)
         let start = Date(timeIntervalSince1970: 1_600_000_000)
         let end = Date(timeIntervalSince1970: 1_900_000_000)
         let rootName = try DistinguishedName { CommonName("sigstore-swift test TSA root") }
         root = try Certificate(
-            version: .v3, serialNumber: .init(bytes: [0x01]), publicKey: .init(rootKey.publicKey),
+            version: .v3, serialNumber: .init(bytes: [0x01]), publicKey: rootKey.publicKey,
             notValidBefore: start, notValidAfter: end, issuer: rootName, subject: rootName,
-            signatureAlgorithm: .ecdsaWithSHA256,
+            signatureAlgorithm: rootKey.signatureAlgorithm,
             extensions: try Certificate.Extensions {
                 Critical(BasicConstraints.isCertificateAuthority(maxPathLength: nil))
                 KeyUsage(keyCertSign: true)
             },
-            issuerPrivateKey: .init(rootKey))
+            issuerPrivateKey: rootKey.certificateKey)
 
         var intermediateExtensions: [Certificate.Extension] = [
             try Self.critical(BasicConstraints.isCertificateAuthority(maxPathLength: 0)),
@@ -408,11 +573,12 @@ struct TestTSA {
             intermediateExtensions.append(try ExtendedKeyUsage(intermediateEKUs).makeCertificateExtension())
         }
         intermediate = try Certificate(
-            version: .v3, serialNumber: .init(bytes: [0x02]), publicKey: .init(intermediateKey.publicKey),
+            version: .v3, serialNumber: .init(bytes: [0x02]), publicKey: intermediateKey.publicKey,
             notValidBefore: start, notValidAfter: end, issuer: rootName,
             subject: try DistinguishedName { CommonName("sigstore-swift test TSA intermediate") },
-            signatureAlgorithm: .ecdsaWithSHA256, extensions: Certificate.Extensions(intermediateExtensions),
-            issuerPrivateKey: .init(rootKey))
+            signatureAlgorithm: rootKey.signatureAlgorithm,
+            extensions: Certificate.Extensions(intermediateExtensions),
+            issuerPrivateKey: rootKey.certificateKey)
 
         leaf = try Self.issueLeaf(
             leafOptions, key: leafKey, issuer: intermediate, issuerKey: intermediateKey)
@@ -420,27 +586,27 @@ struct TestTSA {
 
     /// Issues another leaf under the same intermediate.
     func issueLeaf(_ o: LeafOptions) throws -> Certificate {
-        try Self.issueLeaf(o, key: P256.Signing.PrivateKey(), issuer: intermediate, issuerKey: intermediateKey)
+        try Self.issueLeaf(o, key: TSAKey(.p256), issuer: intermediate, issuerKey: intermediateKey)
     }
 
     private static func issueLeaf(
-        _ o: LeafOptions, key: P256.Signing.PrivateKey, issuer: Certificate, issuerKey: P256.Signing.PrivateKey
+        _ o: LeafOptions, key: TSAKey, issuer: Certificate, issuerKey: TSAKey
     ) throws -> Certificate {
         var eku = try ExtendedKeyUsage(o.ekus).makeCertificateExtension()
         eku.critical = o.ekuCritical
         let basicConstraints: BasicConstraints =
             o.isCA ? .isCertificateAuthority(maxPathLength: nil) : .notCertificateAuthority
         return try Certificate(
-            version: .v3, serialNumber: .init(bytes: ArraySlice(o.serial)), publicKey: .init(key.publicKey),
+            version: .v3, serialNumber: .init(bytes: ArraySlice(o.serial)), publicKey: key.publicKey,
             notValidBefore: o.notValidBefore, notValidAfter: o.notValidAfter, issuer: issuer.subject,
             subject: try DistinguishedName { CommonName("sigstore-swift test TSA") },
-            signatureAlgorithm: .ecdsaWithSHA256,
+            signatureAlgorithm: issuerKey.signatureAlgorithm,
             extensions: Certificate.Extensions([
                 try Self.critical(basicConstraints),
                 try KeyUsage(digitalSignature: true).makeCertificateExtension(),
                 eku,
             ]),
-            issuerPrivateKey: .init(issuerKey))
+            issuerPrivateKey: issuerKey.certificateKey)
     }
 
     func authority(includeLeaf: Bool = true) -> SigstoreTimestampingAuthority {
@@ -519,9 +685,7 @@ struct TestTSA {
         }
         var implicitAttributes = sentAttributes
         implicitAttributes[0] = 0xA0
-        let signature = try leafKey.signature(
-            for: o.tamperSignature ? signedAttributes + [0x00] : signedAttributes
-        ).derRepresentation
+        let signature = try leafKey.sign(o.tamperSignature ? signedAttributes + [0x00] : signedAttributes)
 
         let context0 = ASN1Identifier(tagWithNumber: 0, tagClass: .contextSpecific)
         var r = DER.Serializer()
@@ -560,7 +724,8 @@ struct TestTSA {
                                 try Self.algorithm(Self.sha256, &s)
                                 s.serializeRawBytes(implicitAttributes)
                                 try s.appendConstructedNode(identifier: .sequence) { s in
-                                    try s.serialize(([1, 2, 840, 10045, 4, 3, 2] as ASN1ObjectIdentifier))
+                                    try s.serialize(o.signatureOID ?? leafKey.cmsSignatureOID)
+                                    if o.signatureParametersNull { try s.serialize(ASN1Null()) }
                                 }
                                 try s.serialize(ASN1OctetString(contentBytes: ArraySlice(signature)))
                             }
