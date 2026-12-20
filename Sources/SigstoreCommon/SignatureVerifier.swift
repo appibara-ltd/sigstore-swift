@@ -23,6 +23,11 @@ public struct SignatureVerifier: Sendable {
         case rsaPKCS1v15(_RSA.Signing.PublicKey)
         /// Pure ML-DSA with an empty context (sigstore `MLDSAVerifier`).
         case mlDSA(MLDSAPublicKey)
+        /// An ML-DSA-65/87 key from an X.509 certificate, verified by
+        /// swift-certificates (swift-crypto; pure ML-DSA, empty context) with
+        /// signature algorithm `.mldsa65` or `.mldsa87`. swift-certificates
+        /// has no ML-DSA-44, so such certificates do not parse.
+        case x509MLDSA(Certificate.PublicKey, Certificate.SignatureAlgorithm)
     }
 
     /// The parsed public key.
@@ -62,8 +67,9 @@ public struct SignatureVerifier: Sendable {
         self.publicKey = publicKey
     }
 
-    /// Loads a verifier for a classical X.509 public key (ECDSA P-256/384/521,
-    /// Ed25519 or RSA PKCS #1 v1.5), using `hashFunction` or the key's default.
+    /// Loads a verifier for an X.509 public key (ECDSA P-256/384/521,
+    /// Ed25519, RSA PKCS #1 v1.5 or ML-DSA-65/87), using `hashFunction` or
+    /// the key's default.
     ///
     /// - Throws: If the key type is unsupported.
     public init(publicKey: Certificate.PublicKey, hashFunction: HashFunc? = nil) throws {
@@ -82,6 +88,13 @@ public struct SignatureVerifier: Sendable {
             self.hashFunction = hashFunction ?? .sha512
         } else if let k = _RSA.Signing.PublicKey(publicKey) {
             key = .rsaPKCS1v15(k)
+            self.hashFunction = hashFunction ?? .sha256
+        } else if MLDSA65.PublicKey(publicKey) != nil {
+            // The hash is unused for pure ML-DSA (Go: crypto.Hash(0)).
+            key = .x509MLDSA(publicKey, .mldsa65)
+            self.hashFunction = hashFunction ?? .sha256
+        } else if MLDSA87.PublicKey(publicKey) != nil {
+            key = .x509MLDSA(publicKey, .mldsa87)
             self.hashFunction = hashFunction ?? .sha256
         } else {
             throw SigstoreError("unsupported public key type")
@@ -115,8 +128,10 @@ public struct SignatureVerifier: Sendable {
 
     /// Whether the key is an ML-DSA key.
     public var isMLDSA: Bool {
-        if case .mlDSA = key { return true }
-        return false
+        switch key {
+        case .mlDSA, .x509MLDSA: return true
+        default: return false
+        }
     }
 
     /// Verifies `signature` over `message`. ECDSA signatures are ASN.1 DER.
@@ -156,6 +171,8 @@ public struct SignatureVerifier: Sendable {
             }
         case .mlDSA(let k):
             return k.isValidSignature(signature, for: message)
+        case .x509MLDSA(let k, let algorithm):
+            return k.isValidSignature(signature, for: message, signatureAlgorithm: algorithm)
         }
     }
 }

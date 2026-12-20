@@ -46,6 +46,10 @@ enum TSAOID {
     static let rsaSHA384: ASN1ObjectIdentifier = [1, 2, 840, 113549, 1, 1, 12]
     static let rsaSHA512: ASN1ObjectIdentifier = [1, 2, 840, 113549, 1, 1, 13]
     static let ed25519: ASN1ObjectIdentifier = [1, 3, 101, 112]
+    /// pkcs7 `OIDSignatureAlgorithmMLDSA44/65/87` (RFC 9881, RFC 9882).
+    static let mlDSA44: ASN1ObjectIdentifier = [2, 16, 840, 1, 101, 3, 4, 3, 17]
+    static let mlDSA65: ASN1ObjectIdentifier = [2, 16, 840, 1, 101, 3, 4, 3, 18]
+    static let mlDSA87: ASN1ObjectIdentifier = [2, 16, 840, 1, 101, 3, 4, 3, 19]
 
     /// timestamp-authority pkg/x509 `PolicyOID` / `PolicyOIDPQC`.
     static let sigstorePolicy: ASN1ObjectIdentifier = [1, 3, 6, 1, 4, 1, 57264, 2]
@@ -448,11 +452,23 @@ private func digestForOID(_ oid: ASN1ObjectIdentifier, _ data: [UInt8]) throws -
     }
 }
 
-/// pkcs7 `getSignatureAlgorithm` (without ML-DSA); SHA-1 variants are
-/// rejected as Go's `x509.CheckSignature` does.
+/// pkcs7 `getSignatureAlgorithm`; SHA-1 variants are rejected as Go's
+/// `x509.CheckSignature` does. ML-DSA-65/87 are verified by
+/// swift-certificates (pure ML-DSA over the signed data, as Go); ML-DSA-44
+/// is refused, as swift-certificates cannot parse ML-DSA-44 keys.
 private func signatureAlgorithm(
     _ encryption: AlgorithmIdentifierNode, _ digest: AlgorithmIdentifierNode
 ) throws -> Certificate.SignatureAlgorithm {
+    if [TSAOID.mlDSA44, TSAOID.mlDSA65, TSAOID.mlDSA87].contains(encryption.oid) {
+        guard encryption.parameters == nil else {
+            throw SigstoreError("pkcs7: ML-DSA AlgorithmIdentifier parameters must be absent")
+        }
+        switch encryption.oid {
+        case TSAOID.mlDSA65: return .mldsa65
+        case TSAOID.mlDSA87: return .mldsa87
+        default: throw SigstoreError("pkcs7: ML-DSA-44 signature verification is not supported")
+        }
+    }
     func ecdsa() throws -> Certificate.SignatureAlgorithm {
         switch digest.oid {
         case TSAOID.sha256: return .ecdsaWithSHA256
@@ -544,7 +560,7 @@ public enum TSAVerification {
         if opts.currentTime == nil { opts.currentTime = ts.time }
 
         let (signerCert, chains) = try await verifyTSRWithChain(ts, opts: opts)
-        try verifyPolicyOIDMatchesSignerKeyType(ts.policy)
+        try verifyPolicyOIDMatchesSignerKeyType(ts.policy, signerCert: signerCert, chains: chains)
         try verifyLeafCert(signerCert, chains: chains, opts: opts)
         try verifyHashedMessages(ts.hashAlgorithm, ts.hashedMessage, artifact)
         return ts
@@ -599,13 +615,43 @@ public enum TSAVerification {
         }
     }
 
-    /// Mirrors `verifyPolicyOIDMatchesSignerKeyType`. ML-DSA keys cannot be
-    /// parsed, so a chain is never ML-DSA and the PQC policy always fails.
-    static func verifyPolicyOIDMatchesSignerKeyType(_ policy: ASN1ObjectIdentifier) throws {
-        if policy == TSAOID.sigstorePolicyPQC {
+    /// Mirrors `verifyCertPolicyOIDKeyType`: the sigstore policy OID refuses
+    /// ML-DSA certificates and the PQC policy OID requires them. Only
+    /// ML-DSA-65/87 certificates parse (swift-certificates has no ML-DSA-44).
+    static func verifyCertPolicyOIDKeyType(_ policy: ASN1ObjectIdentifier, _ cert: Certificate) throws {
+        let isMLDSACert = MLDSA65.PublicKey(cert.publicKey) != nil || MLDSA87.PublicKey(cert.publicKey) != nil
+        switch policy {
+        case TSAOID.sigstorePolicy where isMLDSACert:
             throw SigstoreError(
-                "failed to verify policy OID on leaf certificate: policy OID \(policy) requires an ML-DSA certificate chain"
-            )
+                "policy OID \(policy) does not support ML-DSA certificates, expected \(TSAOID.sigstorePolicyPQC)")
+        case TSAOID.sigstorePolicyPQC where !isMLDSACert:
+            throw SigstoreError("policy OID \(policy) requires an ML-DSA certificate chain")
+        default:
+            break
+        }
+    }
+
+    /// Mirrors `verifyPolicyOIDMatchesSignerKeyType`: the leaf, then every
+    /// certificate above it in at least one verified chain.
+    static func verifyPolicyOIDMatchesSignerKeyType(
+        _ policy: ASN1ObjectIdentifier, signerCert: Certificate, chains: [[Certificate]]
+    ) throws {
+        do {
+            try verifyCertPolicyOIDKeyType(policy, signerCert)
+        } catch {
+            throw SigstoreError("failed to verify policy OID on leaf certificate", underlying: error)
+        }
+        var lastError: (any Error)?
+        for chain in chains {
+            do {
+                for cert in chain.dropFirst() { try verifyCertPolicyOIDKeyType(policy, cert) }
+                return  // a fully valid chain matches the policy OID
+            } catch {
+                lastError = error
+            }
+        }
+        if let lastError {
+            throw SigstoreError("no verified certificate chain matched policy OID \(policy)", underlying: lastError)
         }
     }
 

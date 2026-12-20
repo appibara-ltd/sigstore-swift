@@ -91,7 +91,7 @@ extension SignatureVerifier {
             case .sha512: hash = .sha512
             }
             return RSADigestVerifier.isValidPKCS1v15(signature, digest: digest, hash: hash, key: components)
-        case .mlDSA:
+        case .mlDSA, .x509MLDSA:
             // sigstore MLDSAVerifier: "WithDigest is not supported for ML-DSA".
             throw SigstoreError("WithDigest is not supported for ML-DSA")
         }
