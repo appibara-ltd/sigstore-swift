@@ -136,10 +136,16 @@ public struct Checkpoint: Sendable {
         }
         // A uint64 in base 10 has at most 20 digits. strconv.ParseUint(s, 10,
         // 64) takes ASCII digits only (no sign, unlike Swift's UInt64(_:)).
-        guard (1...20).contains(sizeBytes.count), sizeBytes.allSatisfy({ (0x30...0x39).contains($0) }),
-            let size = UInt64(String(decoding: sizeBytes, as: UTF8.self))
-        else {
+        guard (1...20).contains(sizeBytes.count) else {
             throw SigstoreError("invalid checkpoint - size invalid")
+        }
+        var size: UInt64 = 0
+        for byte in sizeBytes {
+            guard (0x30...0x39).contains(byte) else { throw SigstoreError("invalid checkpoint - size invalid") }
+            let (times10, overflow1) = size.multipliedReportingOverflow(by: 10)
+            let (sum, overflow2) = times10.addingReportingOverflow(UInt64(byte - 0x30))
+            guard !overflow1, !overflow2 else { throw SigstoreError("invalid checkpoint - size invalid") }
+            size = sum
         }
         // Cut at newlines of valid UTF-8: still valid UTF-8.
         // swiftlint:disable:next optional_data_string_conversion
