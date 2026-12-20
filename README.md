@@ -29,7 +29,7 @@ Add the package to your `Package.swift` (releases and notes:
 [GitHub Releases](https://github.com/appibara-ltd/sigstore-swift/releases)):
 
 ```swift
-.package(url: "https://github.com/appibara-ltd/sigstore-swift.git", .upToNextMinor(from: "0.4.0"))
+.package(url: "https://github.com/appibara-ltd/sigstore-swift.git", .upToNextMinor(from: "0.5.0"))
 ```
 
 and depend on the `Sigstore` product (or a single module, such as
