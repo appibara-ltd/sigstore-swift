@@ -4,8 +4,8 @@ Continuity log. Update at the end of every session.
 
 ## Status (2026-12-20, session 1, part 19)
 
-**sigstore-conformance v0.0.30 and dependency bumps (uncommitted, on
-`fuzz-matrix`):** CI and `scripts/run-conformance.sh` pin v0.0.30
+**sigstore-conformance v0.0.30 and dependency bumps, released as 0.5.0
+(PR #20, supersedes Dependabot #18 and #19):** CI and `scripts/run-conformance.sh` pin v0.0.30
 (63382bb). Its new `bundle-rekor1-ecdsa-p384` case needed two sigstore-go
 v1.4.2-era ports: crypto-agile `verifySET` (#724) and rekor v1.6.6's
 checkpoint verification with the log's hash (#3124). swift-certificates
