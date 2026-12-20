@@ -2,6 +2,31 @@
 
 Continuity log. Update at the end of every session.
 
+## Status (2026-12-20, session 1, part 19)
+
+**sigstore-conformance v0.0.30 and dependency bumps (uncommitted, on
+`fuzz-matrix`):** CI and `scripts/run-conformance.sh` pin v0.0.30
+(63382bb). Its new `bundle-rekor1-ecdsa-p384` case needed two sigstore-go
+v1.4.2-era ports: crypto-agile `verifySET` (#724) and rekor v1.6.6's
+checkpoint verification with the log's hash (#3124). swift-certificates
+1.21.2 → 1.23.1 and swift-protobuf 1.42.1 → 1.44.0 (supersedes Dependabot
+PR #19); swift-crypto 5.2.0 → 5.4.0. Minimums: swift-certificates
+1.23.1, swift-crypto 5.4.0.
+
+Follow-ups in the same session:
+- ML-DSA-65/87 certificates through swift-certificates: `SignatureVerifier`
+  loads such keys as `.x509MLDSA` (swift-certificates/swift-crypto
+  verification); RFC 3161 SignerInfo accepts id-ml-dsa-65/87 (parameters
+  absent), and the policy OID check is the full timestamp-authority
+  `verifyPolicyOIDMatchesSignerKeyType` (leaf and chain). sigstore-go
+  v1.4.2 #715 ported: ML-DSA keys are refused for v0.x bundles.
+- rekor v1.6.2/v1.6.3 note parsing (#3085, #3084): strict signature lines,
+  20-digit size, byte-level splitting (`\r\n` is one Swift Character).
+- RSA PKCS#1 v1.5 over a digest now uses swift-crypto 5.4.0 (#510,
+  BoringSSL `RSA_verify_raw` against DigestInfo || digest); PSS stays.
+
+`swift test`: 302 tests.
+
 ## Status (2026-11-29, session 1, part 18)
 
 **Signing done, 0.4.0 prepared (not tagged):** all five `pkg/sign` stages
@@ -95,9 +120,11 @@ selftest env, which the signing tests use to verify bundles.
 
 | Suite ref | Passed | Expected failures | Unexpected | CPython release bundles |
 | --- | --- | --- | --- | --- |
-| v0.0.29 (CI pin), with signing | 140 | 0 | 0 | 81/81 |
-| v0.0.29 (CI pin), `--staging` | 4 (136 skipped) | 0 | 0 | n/a |
-| v0.0.29 (CI pin), verify only (before signing) | 135 | 0 | 0 | 81/81 |
+| v0.0.30 (CI pin), with signing | 158 | 0 | 0 | 81/81 |
+| v0.0.30 (CI pin), `--staging` | 4 (154 skipped) | 0 | 0 | n/a |
+| v0.0.29, with signing | 140 | 0 | 0 | 81/81 |
+| v0.0.29, `--staging` | 4 (136 skipped) | 0 | 0 | n/a |
+| v0.0.29, verify only (before signing) | 135 | 0 | 0 | 81/81 |
 | suite `main` e275ffb (unreleased; local run only) | 141 | 0 | 0 | 81/81 |
 
 `.github/conformance-xfail.txt` (strict) is empty. Every `_fail` case was
@@ -239,11 +266,18 @@ and a policy of artifact digest + OIDC issuer
 ### Stubbed / not implemented
 
 - ML-DSA inside X.509 certificates (Fulcio leaves, TSA chains):
-  swift-certificates 1.21.2 (latest) cannot parse ML-DSA keys or
-  signatures, so such a certificate fails to parse. ML-DSA is supported for
-  raw keys only (managed keys, log keys). Plan: add ML-DSA to
-  swift-certificates upstream (see Decisions and "ML-DSA in X.509:
-  upstream status" below); not started.
+  swift-certificates 1.22.0 (#344, released; we depend on >= 1.23.1)
+  parses and verifies ML-DSA-65/87 keys and signatures, with no trait
+  (needs swift-crypto >= 4.0.0, CryptoKit on Apple platforms). It has no
+  ML-DSA-44, so a certificate with an ML-DSA-44 key (sigstore-go's default
+  leaf key) still fails to parse, and RFC 3161 refuses id-ml-dsa-44 (Go
+  accepts it). ML-DSA-65/87 work: CA and TSA chains (swift-certificates
+  `Verifier`), TSA signers (pkcs7 `getSignatureAlgorithm`, parameters must
+  be absent) and `SignatureVerifier` (`.x509MLDSA`). Leaf ML-DSA keys are
+  refused for v0.x bundles as in sigstore-go v1.4.2. Two ML-DSA paths
+  remain until swift-crypto has ML-DSA-44: certificate keys use
+  swift-certificates/swift-crypto, raw SPKI keys (`SigstorePublicKey(spki:)`
+  tries the ML-DSA OIDs first) use `SigstoreMLDSA`.
 
 ### ML-DSA in X.509: what Sigstore uses (checked 2026-11-27)
 
@@ -312,9 +346,9 @@ the upstream call.
 
 | Module | Missing in swift-crypto | Upstream | Trigger |
 | --- | --- | --- | --- |
-| `SigstoreMLDSA` (FIPS 204 verify, SHAKE) | ML-DSA-44 (65/87 exist, from CryptoKit on Apple platforms, macOS 26 at runtime, which is this package's minimum) | apple/swift-crypto #422 "Add ML-DSA-44 to CryptoExtras": open, awaiting review, last activity 2026-08-17 | #422 released: verify 44/65/87 through swift-crypto, delete `SigstoreMLDSA`. Certificates also need swift-certificates #312 (65/87) and a follow-up for 44 (see "ML-DSA in X.509" above). |
+| `SigstoreMLDSA` (FIPS 204 verify, SHAKE) | ML-DSA-44 (65/87 exist, from CryptoKit on Apple platforms, macOS 26 at runtime, which is this package's minimum) | apple/swift-crypto #422 "Add ML-DSA-44 to CryptoExtras": open, awaiting review, last activity 2026-08-17 | #422 released: verify 44/65/87 through swift-crypto, delete `SigstoreMLDSA`. Certificates: swift-certificates 1.22.0 has 65/87; 44 needs a follow-up (see "ML-DSA in X.509" above). |
 | `SigstoreCryptoExtras` Ed25519ph (`Ed25519ph.swift`, `Edwards25519.swift`, `Field25519.swift`) | Ed25519ph/ctx | apple/swift-crypto #429 "ed25519ctx/ph support": closed not planned 2026-02-23; maintainers want BoringSSL support first, which the requester raised with BoringSSL | BoringSSL gains Ed25519ph and swift-crypto exposes it. Until then the code stays. |
-| `SigstoreCryptoExtras` RSA (`RSA.swift`, `DERReader.swift`; `BigUInt.swift` is shared with Ed25519ph and goes with the last of the two) | Verifying PKCS#1 v1.5/PSS over caller-supplied digest bytes (`_RSA.Signing.PublicKey` takes only swift-crypto's own `Digest` values); PSS salt-length auto-detection (go-tuf keys) | None found (searched 2026-11-30). Could be proposed upstream | swift-crypto accepts raw digests (and auto-detected salts, or TUF keys move to a fixed salt): delete the RSA code. |
+| `SigstoreCryptoExtras` RSA PSS (`RSA.swift`, `DERReader.swift`; `BigUInt.swift` is shared with Ed25519ph and goes with the last of the two) | Verifying PSS over caller-supplied digest bytes (swift-crypto maps only its own `Digest` types to a hash); PSS salt-length auto-detection (go-tuf keys). PKCS#1 v1.5 over a digest moved to swift-crypto 5.4.0 (#510, `isValidSignature(_:forUnsafeUncheckedPKCS1v1_5Payload:)`); the Go-style key checks stay around it | None found for PSS (searched 2026-12-20). Could be proposed upstream | swift-crypto verifies PSS over raw digests with auto-detected salts (or TUF keys move to a fixed salt): delete the RSA code. |
 
 Re-check these upstream items before each release.
 
@@ -396,15 +430,13 @@ sorted signed attributes and the root EKU check, released as 0.3.0. The
    host the DocC reference once the package is submitted there.
 3. **ML-DSA in X.509 certificates**, the only remaining verify gap
    (experimental, private deployments only; see "ML-DSA in X.509" above):
-   upstream route (user decision, 2026-11-27; not yet). Follow or help
-   swift-certificates #312 (ML-DSA-65/87), then enable its `MLDSA` trait
-   and bump the dependency; ML-DSA-44 (sigstore-go's leaf key) also needs
-   swift-crypto #422 and a swift-certificates follow-up. Re-check both PRs
-   before starting.
+   upstream route (user decision, 2026-11-27). ML-DSA-65/87 done through
+   swift-certificates 1.22+ (2026-12-20). ML-DSA-44 (sigstore-go's leaf
+   key) still needs swift-crypto #422 and a swift-certificates follow-up.
 4. **Replace the hand-written cryptography with swift-crypto** as upstream
    ships it: ML-DSA-44 (swift-crypto #422), Ed25519ph (needs BoringSSL
-   first; swift-crypto #429 closed), RSA over a raw digest (no upstream
-   issue yet; could be proposed). Triggers and steps: "Replacing
+   first; swift-crypto #429 closed), RSA-PSS over a raw digest with salt
+   auto-detection (no upstream issue yet; PKCS#1 v1.5 done with 5.4.0). Triggers and steps: "Replacing
    hand-written cryptography" above.
 4. **Signing** (sigstore-go `pkg/sign`), in stages, each its own PR:
    1. done: keys, content, provider protocols, `bundle` (no network);
@@ -520,7 +552,10 @@ sorted signed attributes and the root EKU check, released as 0.3.0. The
   checks it after `Verify`).
 - Extra strictness vs Go: Merkle proof hashes must be 32 bytes; Rekor v1
   body hashes must have the algorithm's length.
-- `swift-crypto` range `3.12.0..<6.0.0` (resolves to 5.2.0).
+- `swift-crypto` range `5.4.0..<6.0.0` (PKCS#1 v1.5 over a raw digest;
+  swift-certificates >= 1.22 needs 4.0.0). swift-certificates `from: "1.23.1"` (fixes
+  GHSA-48h7-29r9-gqp4 and GHSA-jr8j-fgpq-6fx2 in `RFC5280Policy` name
+  constraints).
 - swift-tools-version stays 6.4. GitHub's macOS runners only have Xcode
   Swift 6.3 (macos-26 image, Xcode up to 26.6 as of 2026-11-17), so the
   macOS CI job installs Swift 6.4 with swiftly. Consequence: consumers on a
@@ -594,8 +629,22 @@ sorted signed attributes and the root EKU check, released as 0.3.0. The
 - TUF `root.json` files are compiled in as base64 literals generated by
   `scripts/embed-tuf-roots.sh` (Go: `go:embed`), not a resource bundle; a
   test pins their sha256 to sigstore-go's files.
-- Conformance CI is pinned to sigstore-conformance v0.0.29 (as sigstore-go);
-  verify tests only (`skip-signing`), no staging run until signing exists.
+- Conformance CI is pinned to sigstore-conformance v0.0.30 (as sigstore-go
+  v1.4.2), on production and staging, signing included.
+- `verifySET` follows sigstore-go v1.4.2 (#724, de368eb) ahead of the
+  v1.4.1 reference: the SET is verified with the log's key and
+  `signatureHashFunc` (any key type), not ECDSA over SHA-256 only.
+  Likewise the Rekor v1 checkpoint (`SignedNote.verify`) follows rekor
+  v1.6.6 (#3124, fa2be9b; sigstore-go v1.4.2's dependency): verified with
+  the verifier's hash, not always SHA-256; ML-DSA keys are refused.
+  Conformance v0.0.30's `bundle-rekor1-ecdsa-p384` needs both.
+- Rekor v1 `SignedNote` / `Checkpoint` parsing follows rekor v1.6.6
+  (#3085, #3084) on UTF-8 bytes, like Go: `bufio.Scanner` line rules (one
+  trailing `\r` dropped, 64 KiB lines), name up to the first space with no
+  Unicode White_Space, size line of 1-20 ASCII digits. Deviation: base64
+  fields use Foundation's strict decoder, which rejects a `\r` that Go's
+  `StdEncoding` skips (fail-closed). UTF-8 validity holds by construction
+  (Swift `String` input).
 - Rekor v1 `intoto` 0.0.2 signatures decode leniently like Go (bad inner
   base64 → empty signature → "signature does not match"), not at parse time.
 - RFC 3161 parsing is a hand-written SwiftASN1 walk (swift-certificates' CMS
