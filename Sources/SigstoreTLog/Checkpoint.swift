@@ -24,7 +24,10 @@ public struct SignedNote: Sendable {
     /// The parsed signatures; never empty after parsing.
     public var signatures: [NoteSignature]
 
-    /// Mirrors `SignedNote.UnmarshalText`.
+    /// Mirrors `SignedNote.UnmarshalText` (rekor v1.6.6, with #3085's strict
+    /// signature lines). Works on the UTF-8 bytes, as Go does: Swift's
+    /// `Character` splitting would treat "\r\n" as one character. `text` is
+    /// a Swift `String`, so it is always valid UTF-8 (Go's `utf8.Valid`).
     public init(text: String) throws {
         let data = Array(text.utf8)
         let sep: [UInt8] = [0x0A, 0x0A]
@@ -32,7 +35,7 @@ public struct SignedNote: Sendable {
             throw SigstoreError("malformed note")
         }
         let noteBytes = data[..<(split + 1)]
-        let sigBlock = data[(split + 2)...]
+        let sigBlock = Array(data[(split + 2)...])
         guard let last = sigBlock.last, last == 0x0A else {
             throw SigstoreError("malformed note")
         }
@@ -41,25 +44,41 @@ public struct SignedNote: Sendable {
         note = String(decoding: noteBytes, as: UTF8.self)
 
         var sigs: [NoteSignature] = []
-        // swiftlint:disable:next optional_data_string_conversion
-        let lines = String(decoding: sigBlock, as: UTF8.self).split(separator: "\n", omittingEmptySubsequences: false)
-        for line in lines.dropLast() {  // last element is empty (block ends with "\n")
-            // Fscanf("\u{2014} %s %s\n")
-            guard line.hasPrefix("\u{2014} ") else {
-                throw SigstoreError("parsing signature: unexpected line")
+        for line in try scanLines(sigBlock) {
+            // strings.CutPrefix(line, "\u2014 ")
+            let prefix: [UInt8] = [0xE2, 0x80, 0x94, 0x20]
+            guard line.starts(with: prefix) else {
+                throw SigstoreError("parsing signature: missing signature prefix")
             }
-            let fields = line.dropFirst(2).split(separator: " ", omittingEmptySubsequences: true)
-            guard fields.count == 2 else {
-                throw SigstoreError("parsing signature: unexpected field count")
+            let rest = line.dropFirst(prefix.count)
+            // strings.Cut(rest, " ")
+            guard let space = rest.firstIndex(of: 0x20) else {
+                throw SigstoreError("parsing signature: invalid signature line")
             }
-            guard let sigBytes = Base64.decode(String(fields[1])) else {
+            let nameBytes = rest[..<space]
+            let sigText = rest[(space + 1)...]
+            guard !nameBytes.isEmpty, !sigText.isEmpty else {
+                throw SigstoreError("parsing signature: invalid signature line")
+            }
+            // Cut at ASCII bytes of valid UTF-8: still valid UTF-8.
+            // swiftlint:disable:next optional_data_string_conversion
+            let name = String(decoding: nameBytes, as: UTF8.self)
+            // unicode.IsSpace: the Unicode White_Space property.
+            guard !name.unicodeScalars.contains(where: { $0.properties.isWhitespace }) else {
+                throw SigstoreError("parsing signature: invalid whitespace in name")
+            }
+            guard !sigText.contains(0x0D), !sigText.contains(0x0A) else {
+                throw SigstoreError("parsing signature: invalid whitespace in signature")
+            }
+            // swiftlint:disable:next optional_data_string_conversion
+            guard let sigBytes = Base64.decode(String(decoding: sigText, as: UTF8.self)) else {
                 throw SigstoreError("decoding signature")
             }
             guard sigBytes.count >= 5 else {
                 throw SigstoreError("signature is too small")
             }
             let hint = sigBytes.prefix(4).reduce(UInt32(0)) { $0 << 8 | UInt32($1) }
-            sigs.append(NoteSignature(name: String(fields[0]), hash: hint, signature: Data(sigBytes.dropFirst(4))))
+            sigs.append(NoteSignature(name: name, hash: hint, signature: Data(sigBytes.dropFirst(4))))
         }
         guard !sigs.isEmpty else {
             throw SigstoreError("no signatures found in input")
@@ -100,28 +119,49 @@ public struct Checkpoint: Sendable {
     /// Any extension lines after the root hash, up to the first empty line.
     public var otherContent: [String]
 
-    /// Mirrors `Checkpoint.UnmarshalCheckpoint`.
+    /// Mirrors `Checkpoint.UnmarshalCheckpoint` (rekor v1.6.6, with #3084's
+    /// size bound), on the UTF-8 bytes as Go does.
     public init(text: String) throws {
-        let lines = text.split(separator: "\n", omittingEmptySubsequences: false)
-        guard lines.count >= 4 else {
+        var rem = ArraySlice(text.utf8)
+        func cutLine() -> ArraySlice<UInt8>? {  // bytes.Cut(rem, "\n")
+            guard let nl = rem.firstIndex(of: 0x0A) else { return nil }
+            defer { rem = rem[(nl + 1)...] }
+            return rem[..<nl]
+        }
+        guard let originBytes = cutLine(), let sizeBytes = cutLine(), let hashBytes = cutLine() else {
             throw SigstoreError("invalid checkpoint - too few newlines")
         }
-        origin = String(lines[0])
-        guard !origin.isEmpty else {
+        guard !originBytes.isEmpty else {
             throw SigstoreError("invalid checkpoint - empty ecosystem")
         }
-        guard let size = UInt64(lines[1]) else {
+        // A uint64 in base 10 has at most 20 digits. strconv.ParseUint(s, 10,
+        // 64) takes ASCII digits only (no sign, unlike Swift's UInt64(_:)).
+        guard (1...20).contains(sizeBytes.count), sizeBytes.allSatisfy({ (0x30...0x39).contains($0) }),
+            let size = UInt64(String(decoding: sizeBytes, as: UTF8.self))
+        else {
             throw SigstoreError("invalid checkpoint - size invalid")
         }
-        self.size = size
-        guard let h = Base64.decode(String(lines[2])) else {
+        // Cut at newlines of valid UTF-8: still valid UTF-8.
+        // swiftlint:disable:next optional_data_string_conversion
+        guard let h = Base64.decode(String(decoding: hashBytes, as: UTF8.self)) else {
             throw SigstoreError("invalid checkpoint - invalid hash")
         }
+        // swiftlint:disable:next optional_data_string_conversion
+        origin = String(decoding: originBytes, as: UTF8.self)
+        self.size = size
         hash = Array(h)
         var other: [String] = []
-        for line in lines[3...] {
+        while !rem.isEmpty {
+            let line: ArraySlice<UInt8>
+            if let l = cutLine() {
+                line = l
+            } else {  // last line without a newline
+                line = rem
+                rem = []
+            }
             if line.isEmpty { break }
-            other.append(String(line))
+            // swiftlint:disable:next optional_data_string_conversion
+            other.append(String(decoding: line, as: UTF8.self))
         }
         otherContent = other
     }
@@ -152,6 +192,26 @@ public struct SignedCheckpoint: Sendable {
         }
         signedNote = note
     }
+}
+
+/// `bufio.Scanner` with `ScanLines` over `data`: lines split at "\n" with
+/// one trailing "\r" dropped, a final unterminated line kept, and lines
+/// longer than `bufio.MaxScanTokenSize` (64 KiB, newline included) rejected.
+private func scanLines(_ data: [UInt8]) throws -> [ArraySlice<UInt8>] {
+    let maxTokenSize = 64 * 1024
+    var lines: [ArraySlice<UInt8>] = []
+    var rem = data[...]
+    while !rem.isEmpty {
+        let nl = rem.firstIndex(of: 0x0A)
+        var line = rem[..<(nl ?? rem.endIndex)]
+        guard line.count + (nl == nil ? 0 : 1) <= maxTokenSize else {
+            throw SigstoreError("reading signed note: token too long")
+        }
+        if line.last == 0x0D { line = line.dropLast() }
+        lines.append(line)
+        rem = nl.map { rem[($0 + 1)...] } ?? []
+    }
+    return lines
 }
 
 private func lastIndex(of needle: [UInt8], in haystack: [UInt8]) -> Int? {
