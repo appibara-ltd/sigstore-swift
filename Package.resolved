@@ -1,13 +1,13 @@
 {
-  "originHash" : "e2f66538149f71a3dc3360ea4c66478ce58ced918d6489ef41a738ed4a1a813b",
+  "originHash" : "a4f3692fbd0e8ee9e82b206f44447700a0b94b6bbf1ae45b81099ee17f458612",
   "pins" : [
     {
       "identity" : "swift-asn1",
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/apple/swift-asn1.git",
       "state" : {
-        "revision" : "811e7af3a1829600a9bc34e03ff70d2e849c28c7",
-        "version" : "1.7.6"
+        "revision" : "298eca20ac3bff311aea140d21ee221f1cc04460",
+        "version" : "1.8.1"
       }
     },
     {
