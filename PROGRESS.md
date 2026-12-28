@@ -2,6 +2,17 @@
 
 Continuity log. Update at the end of every session.
 
+## Status (2026-12-28, session 1, part 20)
+
+**Strict memory safety (SE-0458) in our own targets:** the library targets
+and the conformance client build with `.strictMemorySafety()` and its
+warnings as errors (as swift-asn1 1.8 does); see Decisions. ML-DSA's NTT and
+SHAKE use `Span` instead of unsafe pointers, so their accesses are
+bounds-checked in release builds too (verification 1-3% slower, measured
+on arm64 macOS). `String(format:)` and a `nonisolated(unsafe)` are gone.
+
+`swift test`: 307 tests.
+
 ## Status (2026-12-20, session 1, part 19)
 
 **sigstore-conformance v0.0.30 and dependency bumps, released as 0.5.0
@@ -453,6 +464,12 @@ sorted signed attributes and the root EKU check, released as 0.3.0. The
 
 ## Decisions
 
+- Strict memory safety (2026-12-28): unsafe constructs in `Sources` must be
+  marked `unsafe`, with a comment saying why they are safe. Two are left:
+  `NSNumber.objCType` in `JSONCanonicalizer` (telling booleans from numbers)
+  and the `DataProtocol` regions in `KeccakSponge.absorb`. The generated
+  protobuf code and the tests are exempt. `@unchecked Sendable` is not
+  covered by the check.
 - Repository hygiene mirrors sigstore-go's `scorecard.yml`, `codeql.yml`,
   `depsreview.yml` and `dependabot.yml`, with these differences:
   - sigstore-go calls sigstore/community reusable workflows at `@main`;

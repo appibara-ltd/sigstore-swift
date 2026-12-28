@@ -67,7 +67,9 @@ public enum JSONCanonicalizer {
     /// JSONSerialization returns booleans as NSNumbers whose ObjC type is
     /// `c` (char); JSON numbers decode as `q` (Int64) or `d` (Double).
     private static func isBoolean(_ number: NSNumber) -> Bool {
-        String(cString: number.objCType) == "c"
+        // Safe: `objCType` is a NUL-terminated C string that lives as long as
+        // `number`, and it is copied here.
+        unsafe String(cString: number.objCType) == "c"
     }
 
     /// RFC 8785 §3.2.2.2: escape `"`, `\` and control characters only;
@@ -84,7 +86,7 @@ public enum JSONCanonicalizer {
             case "\r": out += "\\r"
             case "\t": out += "\\t"
             case _ where scalar.value < 0x20:
-                out += String(format: "\\u%04x", scalar.value)
+                out += "\\u" + Hex.encode(UInt16(scalar.value))
             default:
                 out.unicodeScalars.append(scalar)
             }

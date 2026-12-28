@@ -127,12 +127,12 @@ struct KeccakSponge {
         state[i >> 3] ^= UInt64(b) << UInt64((i & 7) << 3)
     }
 
-    mutating func absorb(_ bytes: UnsafeRawBufferPointer) {
+    mutating func absorb(_ bytes: Span<UInt8>) {
         // Internal invariant: no caller absorbs after squeezing.
         // nosemgrep: swift-trap-in-library
         precondition(!squeezing, "absorb after squeeze")
-        for b in bytes {
-            xorByte(b, at: offset)
+        for i in bytes.indices {
+            xorByte(bytes[i], at: offset)
             offset += 1
             if offset == rate {
                 keccakF1600(&state)
@@ -142,12 +142,14 @@ struct KeccakSponge {
     }
 
     mutating func absorb(_ bytes: [UInt8]) {
-        bytes.withUnsafeBytes { absorb($0) }
+        absorb(bytes.span)
     }
 
     mutating func absorb<D: DataProtocol>(contentsOf data: D) {
         for region in data.regions {
-            region.withUnsafeBytes { absorb($0) }
+            // Safe: the buffer is valid for the closure, and the span over it
+            // does not escape.
+            unsafe region.withUnsafeBytes { unsafe absorb(Span(viewing: $0.bytes)) }
         }
     }
 

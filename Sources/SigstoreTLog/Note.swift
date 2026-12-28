@@ -166,7 +166,7 @@ public func openNote(_ message: String, verifier: NoteVerifier) throws -> Opened
         }
         if !seen.insert("\(name)\u{0}\(hash)").inserted { continue }
         guard verifier.verify(text, Array(sig.dropFirst(4))) else {
-            throw SigstoreError("invalid signature for key \(name)+\(String(format: "%08x", hash))")
+            throw SigstoreError("invalid signature for key \(name)+\(Hex.encode(hash))")
         }
         verified.append((name, hash))
     }

@@ -30,55 +30,51 @@ let nttZetas: [Int64] = {
 
 /// FIPS 204 Algorithm 41, NTT(w).
 func ntt(_ w: inout Poly) {
-    w.withUnsafeMutableBufferPointer { w in
-        nttZetas.withUnsafeBufferPointer { zetas in
-            var m = 0
-            var len = 128
-            while len >= 1 {
-                var start = 0
-                while start < 256 {
-                    m += 1
-                    let z = zetas[m]
-                    for j in start..<(start + len) {
-                        let t = z * w[j + len] % mldsaQ
-                        w[j + len] = (w[j] - t + mldsaQ) % mldsaQ
-                        w[j] = (w[j] + t) % mldsaQ
-                    }
-                    start += 2 * len
-                }
-                len /= 2
+    var w = w.mutableSpan
+    let zetas = nttZetas.span
+    var m = 0
+    var len = 128
+    while len >= 1 {
+        var start = 0
+        while start < 256 {
+            m += 1
+            let z = zetas[m]
+            for j in start..<(start + len) {
+                let t = z * w[j + len] % mldsaQ
+                w[j + len] = (w[j] - t + mldsaQ) % mldsaQ
+                w[j] = (w[j] + t) % mldsaQ
             }
+            start += 2 * len
         }
+        len /= 2
     }
 }
 
 /// FIPS 204 Algorithm 42, NTT⁻¹(ŵ).
 func inverseNTT(_ w: inout Poly) {
-    w.withUnsafeMutableBufferPointer { w in
-        nttZetas.withUnsafeBufferPointer { zetas in
-            var m = 256
-            var len = 1
-            while len < 256 {
-                var start = 0
-                while start < 256 {
-                    m -= 1
-                    let z = mldsaQ - zetas[m]  // −zetas[m] mod q
-                    for j in start..<(start + len) {
-                        let t = w[j]
-                        w[j] = (t + w[j + len]) % mldsaQ
-                        let diff = (t - w[j + len] + mldsaQ) % mldsaQ
-                        w[j + len] = z * diff % mldsaQ
-                    }
-                    start += 2 * len
-                }
-                len *= 2
+    var w = w.mutableSpan
+    let zetas = nttZetas.span
+    var m = 256
+    var len = 1
+    while len < 256 {
+        var start = 0
+        while start < 256 {
+            m -= 1
+            let z = mldsaQ - zetas[m]  // −zetas[m] mod q
+            for j in start..<(start + len) {
+                let t = w[j]
+                w[j] = (t + w[j + len]) % mldsaQ
+                let diff = (t - w[j + len] + mldsaQ) % mldsaQ
+                w[j + len] = z * diff % mldsaQ
             }
-            // f = 256^−1 mod q = 8347681.
-            let f: Int64 = 8_347_681
-            for j in 0..<256 {
-                w[j] = f * w[j] % mldsaQ
-            }
+            start += 2 * len
         }
+        len *= 2
+    }
+    // f = 256^−1 mod q = 8347681.
+    let f: Int64 = 8_347_681
+    for j in 0..<256 {
+        w[j] = f * w[j] % mldsaQ
     }
 }
 

@@ -191,3 +191,13 @@ let package = Package(
         ),
     ]
 )
+
+// Strict memory safety (SE-0458) in the library and client targets: every use
+// of an unsafe construct must be marked `unsafe`, or the build fails. Not in
+// the generated protobuf code or the tests.
+for target in package.targets where target.type != .test && target.name != "SigstoreProtobufSpecs" {
+    target.swiftSettings = (target.swiftSettings ?? []) + [
+        .strictMemorySafety(),
+        .treatWarning("StrictMemorySafety", as: .error),
+    ]
+}
