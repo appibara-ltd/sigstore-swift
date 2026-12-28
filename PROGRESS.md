@@ -416,7 +416,8 @@ Done: 0.2.0 tagged and released; appitool `self-update` integration
 `SigningConfig` (`pkg/root`), BER TimeStampTokens, embedded test data,
 sorted signed attributes and the root EKU check, released as 0.3.0. The
 `downloadTarget` fix and the doc comments, released as 0.3.1. Signing
-(`pkg/sign`, all five stages below), to be released as 0.4.0.
+(`pkg/sign`, all five stages below), released as 0.4.0. Conformance
+v0.0.30 and ML-DSA-65/87 certificates, released as 0.5.0; appitool uses it.
 
 1. **Hardening before announcing.** Watch the weekly fuzz runs (Mondays
    03:00 UTC, 15 min per target, one parallel job each). Then a security
@@ -425,10 +426,10 @@ sorted signed attributes and the root EKU check, released as 0.3.0. The
    notes, TUF metadata).
 2. **Repository hygiene as in sigstore-go**: added `scorecard.yml`,
    `codeql.yml`, `depsreview.yml`, `.github/dependabot.yml` and
-   `SECURITY.md`; actions were already pinned by SHA. Left: the user
-   enables private vulnerability reporting and Dependabot alerts in the
-   repository settings; confirm the first Scorecard, CodeQL and Dependabot
-   runs; add `swift` to CodeQL once it supports Swift 6.4.
+   `SECURITY.md`; actions were already pinned by SHA. Private
+   vulnerability reporting and Dependabot alerts are enabled; the
+   Scorecard, CodeQL and Dependabot runs work (checked 2026-12-28). Left:
+   add `swift` to CodeQL once it supports Swift 6.4.
    OpenSSF Best Practices (metal series): project 17219, **passing**
    badge earned 2026-11-28. `crypto_weaknesses` is Unmet (a SHOULD): SHA-1 is
    accepted in TSA tokens, as Go's pkcs7. `crypto_keylength` is Met: every
@@ -437,8 +438,9 @@ sorted signed attributes and the root EKU check, released as 0.3.0. The
    than Go's 1024; `RSAPublicKeyComponents.minimumModulusBits` = 1024 is
    never the binding check). The `static_analysis*` criteria are met by
    `static-analysis.yml` (green on 405e6fa). Next level: silver. Every public
-   declaration now has a doc comment; `.spi.yml` lets Swift Package Index
-   host the DocC reference once the package is submitted there.
+   declaration now has a doc comment; the package is listed on Swift
+   Package Index (PackageList #16431, merged 2026-11-30), and `.spi.yml`
+   lets it host the DocC reference.
 3. **ML-DSA in X.509 certificates**, the only remaining verify gap
    (experimental, private deployments only; see "ML-DSA in X.509" above):
    upstream route (user decision, 2026-11-27). ML-DSA-65/87 done through
@@ -447,9 +449,9 @@ sorted signed attributes and the root EKU check, released as 0.3.0. The
 4. **Replace the hand-written cryptography with swift-crypto** as upstream
    ships it: ML-DSA-44 (swift-crypto #422), Ed25519ph (needs BoringSSL
    first; swift-crypto #429 closed), RSA-PSS over a raw digest with salt
-   auto-detection (no upstream issue yet; PKCS#1 v1.5 done with 5.4.0). Triggers and steps: "Replacing
-   hand-written cryptography" above.
-4. **Signing** (sigstore-go `pkg/sign`), in stages, each its own PR:
+   auto-detection (no upstream issue yet; PKCS#1 v1.5 done with 5.4.0).
+   Triggers and steps: "Replacing hand-written cryptography" above.
+5. **Signing** (sigstore-go `pkg/sign`): done, in stages, each its own PR:
    1. done: keys, content, provider protocols, `bundle` (no network);
    2. done: `TimestampAuthority` (`timestamping.go`) with retries and user
       agent (`retry.go`, `useragent.go`);
@@ -494,8 +496,8 @@ sorted signed attributes and the root EKU check, released as 0.3.0. The
     0.4.0 on; 0.1.0-0.3.0 stay mutable). Changes reach `main` through pull
     requests (user decision, 2026-11-28). By 2026-11-30 the `main` ruleset
     also requires one approval and status checks; `.github/CODEOWNERS`
-    makes both maintainers owners of every path, so turning on "Require
-    review from Code Owners" means the other maintainer approves each PR.
+    makes both maintainers owners of every path, and "Require review from
+    Code Owners" is on, so the other maintainer approves each PR.
     Two required approvals (Scorecard's maximum) is not used: it would
     need two reviewers besides the author.
   - Static analysis of the Swift code (CodeQL lacks Swift 6.4):
