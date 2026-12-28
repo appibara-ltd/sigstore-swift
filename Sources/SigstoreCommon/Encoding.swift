@@ -17,6 +17,12 @@ public enum Hex {
         return String(decoding: out, as: UTF8.self)
     }
 
+    /// Encodes `value` as lowercase hex, zero-padded to its full width (C's
+    /// `%04x` for a `UInt16`, `%08x` for a `UInt32`).
+    package static func encode<T: FixedWidthInteger & UnsignedInteger>(_ value: T) -> String {
+        encode(stride(from: T.bitWidth - 8, through: 0, by: -8).map { UInt8(truncatingIfNeeded: value >> T($0)) })
+    }
+
     /// Decodes a hex string (either case). Returns nil on malformed input.
     public static func decode(_ string: String) -> [UInt8]? {
         let chars = Array(string.utf8)

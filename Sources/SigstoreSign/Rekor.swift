@@ -483,10 +483,10 @@ func goJSONString(_ s: String) -> String {
         case "\r": out += "\\r"
         case "\t": out += "\\t"
         case "<", ">", "&", "\u{2028}", "\u{2029}":
-            out += String(format: "\\u%04x", scalar.value)
+            out += "\\u" + Hex.encode(UInt16(scalar.value))
         default:
             if scalar.value < 0x20 {
-                out += String(format: "\\u%04x", scalar.value)
+                out += "\\u" + Hex.encode(UInt16(scalar.value))
             } else {
                 out.unicodeScalars.append(scalar)
             }

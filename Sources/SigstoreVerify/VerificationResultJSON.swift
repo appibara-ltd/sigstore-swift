@@ -128,7 +128,7 @@ extension Summary {
 
 extension Extensions {
     /// Go JSON keys (struct tags) of `certificate.Extensions`, all `omitempty`.
-    nonisolated(unsafe) static let jsonFields: [(String, WritableKeyPath<Extensions, String>)] = [
+    static let jsonFields: [(String, WritableKeyPath<Extensions, String> & Sendable)] = [
         ("issuer", \.issuer), ("githubWorkflowTrigger", \.githubWorkflowTrigger),
         ("githubWorkflowSHA", \.githubWorkflowSHA), ("githubWorkflowName", \.githubWorkflowName),
         ("githubWorkflowRepository", \.githubWorkflowRepository), ("githubWorkflowRef", \.githubWorkflowRef),
@@ -189,7 +189,8 @@ func formatRFC3339Nano(_ date: Date) -> String {
     f.formatOptions = [.withInternetDateTime]
     var s = f.string(from: whole)  // ...Z
     if nanos > 0 {
-        var frac = String(format: "%09d", nanos)
+        let digits = String(nanos)
+        var frac = String(repeating: "0", count: 9 - digits.count) + digits
         while frac.hasSuffix("0") { frac.removeLast() }
         s.removeLast()
         s += ".\(frac)Z"
