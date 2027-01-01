@@ -2,6 +2,17 @@
 
 Continuity log. Update at the end of every session.
 
+## Status (2027-01-01, session 1, part 21)
+
+**Hardening against untrusted input (PR #24), 0.5.1 prepared (not tagged):**
+limits on BER lengths, runs of combining marks in JSON strings, certificate
+path building and validation times; identities compared as bytes; identity
+regexes follow Go (`GoRegexp`), so lookaround, backreferences, `\p{…}` and
+non-ASCII characters under `(?i)` are errors. See Decisions. Next: the user
+tags 0.5.1 on `main`, then appitool updates.
+
+`swift test`: 325 tests.
+
 ## Status (2026-12-28, session 1, part 20)
 
 **Strict memory safety (SE-0458) in our own targets:** the library targets
@@ -418,6 +429,7 @@ sorted signed attributes and the root EKU check, released as 0.3.0. The
 `downloadTarget` fix and the doc comments, released as 0.3.1. Signing
 (`pkg/sign`, all five stages below), released as 0.4.0. Conformance
 v0.0.30 and ML-DSA-65/87 certificates, released as 0.5.0; appitool uses it.
+Limits on untrusted input and Go-compatible identity matching: 0.5.1.
 
 1. **Hardening before announcing.** Watch the weekly fuzz runs (Mondays
    03:00 UTC, 15 min per target, one parallel job each). Then a security
