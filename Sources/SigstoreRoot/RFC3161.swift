@@ -599,14 +599,20 @@ public enum TSAVerification {
         }
 
         let currentTime = opts.currentTime ?? ts.time
+        try checkValidationTime(currentTime)
+        let bounded = BoundedIntermediates(intermediates)
         var verifier = Verifier(rootCertificates: CertificateStore(opts.roots)) {
             RFC5280Policy(fixedExpiryValidationTime: currentTime)
             TimestampingPolicy()
         }
-        let result = await verifier.validate(leaf: signerCert, intermediates: CertificateStore(intermediates))
+        let result = await verifier.validate(leaf: signerCert, intermediates: CertificateStore(custom: bounded))
         switch result {
         case .validCertificate(let chain):
             return (signerCert, [Array(chain)])
+        case .couldNotValidate where bounded.limitReached:
+            throw SigstoreError(
+                "error while verifying signer certificate chain: x509: signature check attempts limit reached "
+                    + "while verifying certificate chain")
         case .couldNotValidate(let failures):
             let reasons = failures.map { $0.policyFailureReason.description }
             throw SigstoreError(

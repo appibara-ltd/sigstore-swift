@@ -70,13 +70,13 @@ struct RekorV1Body {
     }
 
     static func parse(_ body: Data) throws -> RekorV1Body {
-        guard let obj = try? JSONSerialization.jsonObject(with: body) as? [String: Any] else {
+        guard let obj = try? JSONValue(parsing: body).objectValue else {
             throw Malformed(description: "entry body is not a JSON object")
         }
-        guard let kind = obj["kind"] as? String, let apiVersion = obj["apiVersion"] as? String else {
+        guard let kind = obj["kind"]?.stringValue, let apiVersion = obj["apiVersion"]?.stringValue else {
             throw Malformed(description: "entry body missing kind or apiVersion")
         }
-        guard let spec = obj["spec"] as? [String: Any] else {
+        guard let spec = obj["spec"]?.objectValue else {
             throw Malformed(description: "entry body missing spec")
         }
         switch (kind, apiVersion) {
@@ -92,9 +92,9 @@ struct RekorV1Body {
         }
     }
 
-    private static func hash(_ obj: Any?, allowed: Set<String>) throws -> (String, String)? {
+    private static func hash(_ obj: JSONValue?, allowed: Set<String>) throws -> (String, String)? {
         guard let obj else { return nil }
-        guard let h = obj as? [String: Any], let alg = h["algorithm"] as? String, let value = h["value"] as? String
+        guard let h = obj.objectValue, let alg = h["algorithm"]?.stringValue, let value = h["value"]?.stringValue
         else { throw Malformed(description: "malformed hash") }
         guard allowed.contains(alg) else { throw Malformed(description: "unsupported hash algorithm \(alg)") }
         guard Hex.decode(value)?.count == (try HashFunc(algorithmString: alg)).size else {
@@ -103,19 +103,26 @@ struct RekorV1Body {
         return (alg, value)
     }
 
-    private static func base64Field(_ obj: Any?, _ name: String) throws -> Data {
-        guard let s = obj as? String, let d = Base64.decode(s) else {
+    /// The elements of an array that holds only objects; otherwise `nil`.
+    private static func objects(_ value: JSONValue?) -> [[String: JSONValue]]? {
+        guard let array = value?.arrayValue else { return nil }
+        let objects = array.compactMap(\.objectValue)
+        return objects.count == array.count ? objects : nil
+    }
+
+    private static func base64Field(_ obj: JSONValue?, _ name: String) throws -> Data {
+        guard let s = obj?.stringValue, let d = Base64.decode(s) else {
             throw Malformed(description: "\(name) missing or not base64")
         }
         return d
     }
 
-    static func parseDSSE(_ spec: [String: Any]) throws -> DSSEV001 {
-        guard let sigs = spec["signatures"] as? [[String: Any]], !sigs.isEmpty else {
+    static func parseDSSE(_ spec: [String: JSONValue]) throws -> DSSEV001 {
+        guard let sigs = objects(spec["signatures"]), !sigs.isEmpty else {
             throw Malformed(description: "dsse entry requires at least one signature")
         }
         let signatures = try sigs.map { s -> DSSEV001.Signature in
-            guard let sig = s["signature"] as? String else {
+            guard let sig = s["signature"]?.stringValue else {
                 throw Malformed(description: "dsse signature missing")
             }
             return DSSEV001.Signature(signature: sig, verifierPEM: try base64Field(s["verifier"], "dsse verifier"))
@@ -131,10 +138,10 @@ struct RekorV1Body {
         )
     }
 
-    static func parseHashedRekord(_ spec: [String: Any]) throws -> HashedRekordV001 {
-        guard let sig = spec["signature"] as? [String: Any],
-            let pk = sig["publicKey"] as? [String: Any],
-            let data = spec["data"] as? [String: Any]
+    static func parseHashedRekord(_ spec: [String: JSONValue]) throws -> HashedRekordV001 {
+        guard let sig = spec["signature"]?.objectValue,
+            let pk = sig["publicKey"]?.objectValue,
+            let data = spec["data"]?.objectValue
         else { throw Malformed(description: "hashedrekord entry missing signature or data") }
         guard let h = try hash(data["hash"], allowed: ["sha256", "sha384", "sha512"]) else {
             throw Malformed(description: "hashedrekord entry missing data hash")
@@ -147,10 +154,10 @@ struct RekorV1Body {
         )
     }
 
-    static func parseIntoto(_ spec: [String: Any]) throws -> IntotoV002 {
-        guard let content = spec["content"] as? [String: Any],
-            let env = content["envelope"] as? [String: Any],
-            let sigs = env["signatures"] as? [[String: Any]], !sigs.isEmpty
+    static func parseIntoto(_ spec: [String: JSONValue]) throws -> IntotoV002 {
+        guard let content = spec["content"]?.objectValue,
+            let env = content["envelope"]?.objectValue,
+            let sigs = objects(env["signatures"]), !sigs.isEmpty
         else { throw Malformed(description: "intoto entry requires an envelope with signatures") }
         let signatures = try sigs.map { s -> IntotoV002.Signature in
             IntotoV002.Signature(

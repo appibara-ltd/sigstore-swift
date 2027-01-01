@@ -571,6 +571,16 @@ v0.0.30 and ML-DSA-65/87 certificates, released as 0.5.0; appitool uses it.
   checks it after `Verify`).
 - Extra strictness vs Go: Merkle proof hashes must be 32 bytes; Rekor v1
   body hashes must have the algorithm's length.
+- Limits on untrusted input (tests: `UntrustedInputLimitsTests`):
+  - `ber2der` rejects a child that ends after its definite-length parent
+    (X.690 §8.1.3.2).
+  - JSON strings may have at most 256 consecutive combining marks (UAX #15
+    Stream-Safe Text allows 30), because hashing a Swift `String`
+    normalizes it. All untrusted JSON goes through `JSONValue`, Rekor v1
+    bodies included, never `JSONSerialization` into a Swift dictionary.
+  - Certificate path building tries at most 100 candidate issuers, like
+    Go's `maxChainSignatureChecks`; swift-certificates has no limit.
+  - Path validation times must be in the years 1 to 9999.
 - `swift-crypto` range `5.4.0..<6.0.0` (PKCS#1 v1.5 over a raw digest;
   swift-certificates >= 1.22 needs 4.0.0). swift-certificates `from: "1.23.1"` (fixes
   GHSA-48h7-29r9-gqp4 and GHSA-jr8j-fgpq-6fx2 in `RFC5280Policy` name
