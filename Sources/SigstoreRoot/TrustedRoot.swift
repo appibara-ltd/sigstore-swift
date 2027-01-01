@@ -66,7 +66,7 @@ public struct TrustedRoot: TrustedMaterial {
 
     /// Mirrors `NewTrustedRootFromProtobuf`.
     public init(protobuf: Dev_Sigstore_Trustroot_V1_TrustedRoot) throws {
-        guard protobuf.mediaType == trustedRootMediaType01 else {
+        guard protobuf.mediaType.hasSameBytes(as: trustedRootMediaType01) else {
             throw SigstoreError("unsupported TrustedRoot media type: \(protobuf.mediaType)")
         }
         self.protobuf = protobuf
@@ -100,7 +100,7 @@ public struct TrustedRoot: TrustedMaterial {
         timestampAuthorities: [any TimestampingAuthority],
         transparencyLogs: [String: TransparencyLog]
     ) throws {
-        guard mediaType == trustedRootMediaType01 else {
+        guard mediaType.hasSameBytes(as: trustedRootMediaType01) else {
             throw SigstoreError(
                 "unsupported TrustedRoot media type: \(mediaType), must be \(trustedRootMediaType01)"
             )

@@ -249,7 +249,7 @@ public struct SigningConfig: Sendable, CustomStringConvertible {
 
     /// Mirrors `NewSigningConfigFromProtobuf`.
     public init(protobuf: Dev_Sigstore_Trustroot_V1_SigningConfig) throws {
-        guard protobuf.mediaType == signingConfigMediaType02 else {
+        guard protobuf.mediaType.hasSameBytes(as: signingConfigMediaType02) else {
             throw SigstoreError("unsupported SigningConfig media type: \(protobuf.mediaType)")
         }
         self.protobuf = protobuf
@@ -281,7 +281,7 @@ public struct SigningConfig: Sendable, CustomStringConvertible {
         timestampAuthorities: [Service],
         timestampAuthoritiesConfig: ServiceConfiguration
     ) throws {
-        guard mediaType == signingConfigMediaType02 else {
+        guard mediaType.hasSameBytes(as: signingConfigMediaType02) else {
             throw SigstoreError("unsupported SigningConfig media type, must be: \(signingConfigMediaType02)")
         }
         var sc = Dev_Sigstore_Trustroot_V1_SigningConfig()
