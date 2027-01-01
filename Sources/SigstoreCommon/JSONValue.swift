@@ -156,7 +156,34 @@ public indirect enum JSONValue: Sendable, Equatable {
     }
 }
 
-/// A small RFC 8259 parser that keeps number literals verbatim.
+extension String {
+    /// The longest accepted run of combining marks. Unicode's Stream-Safe
+    /// Text Format (UAX #15 §13) allows 30; real text has far fewer.
+    static let maxCombiningSequence = 256
+
+    /// Whether the string has more than ``maxCombiningSequence`` consecutive
+    /// combining marks. Hashing a `String` normalizes it, which sorts each
+    /// such run in quadratic time, so a long run in untrusted input used as a
+    /// dictionary key would stall the process (128 KB: 5 s).
+    var hasExcessiveCombiningSequence: Bool {
+        if utf8.allSatisfy({ $0 < 0x80 }) { return false }
+        var run = 0
+        for scalar in unicodeScalars {
+            switch scalar.value {
+            case 0x0F73, 0x0F75, 0x0F81:
+                // Class 0 themselves, but they decompose to combining marks only.
+                run += 1
+            default:
+                run = scalar.properties.canonicalCombiningClass == .notReordered ? 0 : run + 1
+            }
+            if run > Self.maxCombiningSequence { return true }
+        }
+        return false
+    }
+}
+
+/// A small RFC 8259 parser that keeps number literals verbatim. Strings with
+/// an excessive run of combining marks are rejected (Go accepts them).
 struct JSONParser {
     let bytes: [UInt8]
     var index = 0
@@ -278,7 +305,11 @@ struct JSONParser {
             if b == UInt8(ascii: "\"") {
                 index += 1
                 try flushRaw()
-                return String(scalars)
+                let string = String(scalars)
+                guard !string.hasExcessiveCombiningSequence else {
+                    throw error("too many consecutive combining marks")
+                }
+                return string
             }
             if b < 0x20 { throw error("control character in string") }
             if b != UInt8(ascii: "\\") {

@@ -16,7 +16,8 @@ let ber2derMaximumDepth = 50
 /// definite, minimal lengths. Indefinite lengths must be constructed and
 /// end with `00 00`; tags and primitive contents are copied unchanged
 /// (constructed strings stay constructed). Bytes after the first object
-/// are ignored, as in Go.
+/// are ignored, as in Go. A child may not end after its definite-length
+/// parent (X.690 §8.1.3.2).
 func ber2der(_ ber: [UInt8]) throws -> [UInt8] {
     guard !ber.isEmpty else { throw SigstoreError("ber2der: input ber is empty") }
     return try readBERObject(ber, 0, depth: 1).der
@@ -27,8 +28,7 @@ private func endOfData() -> SigstoreError {
 }
 
 /// Mirrors pkcs7 `readObject`: returns the object's DER encoding and the
-/// offset after it. For a definite-length constructed object that offset is
-/// the declared end, even when its children ran past it (as in Go).
+/// offset after it. Every byte is read only once.
 private func readBERObject(_ ber: [UInt8], _ start: Int, depth: Int) throws -> (der: [UInt8], next: Int) {
     guard depth <= ber2derMaximumDepth else { throw SigstoreError("ber2der: BER nesting too deep") }
     let berLen = ber.count
@@ -93,6 +93,9 @@ private func readBERObject(_ ber: [UInt8], _ start: Int, depth: Int) throws -> (
             let child = try readBERObject(ber, offset, depth: depth + 1)
             inner += child.der
             offset = child.next
+            guard indefinite || offset <= contentEnd else {
+                throw SigstoreError("ber2der: object extends past the end of its parent")
+            }
             if indefinite {
                 // End-of-contents must start exactly at the current offset.
                 guard berLen - offset >= 2 else { throw SigstoreError("ber2der: Invalid BER format") }
