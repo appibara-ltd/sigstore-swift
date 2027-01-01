@@ -29,7 +29,7 @@ Add the package to your `Package.swift` (releases and notes:
 [GitHub Releases](https://github.com/appibara-ltd/sigstore-swift/releases)):
 
 ```swift
-.package(url: "https://github.com/appibara-ltd/sigstore-swift.git", .upToNextMinor(from: "0.5.0"))
+.package(url: "https://github.com/appibara-ltd/sigstore-swift.git", .upToNextMinor(from: "0.5.1"))
 ```
 
 and depend on the `Sigstore` product (or a single module, such as
@@ -134,7 +134,9 @@ A successful `verify` only means what the policy asked for. Do:
 - **Pin the signer's identity.** Pass a `CertificateIdentity` with the
   expected OIDC issuer and an exact SAN, or a SAN regex anchored with `^`
   and with `.` escaped. An unanchored or loose regex such as `OWNER/REPO`
-  also matches `OWNER/REPO-fork` or another owner's repository.
+  also matches `OWNER/REPO-fork` or another owner's repository. Patterns
+  have Go's `regexp` syntax; `\p{…}` and non-ASCII characters under `(?i)`
+  are not supported.
 - **Bind the result to your artifact.** Pass the artifact (`withArtifact`)
   or a digest you computed yourself (`withArtifactDigest`), never a digest
   read from the bundle.

@@ -26,5 +26,5 @@ review. Fixes are released only in the latest minor version.
 
 | Version | Supported |
 | --- | --- |
-| 0.3.x | Yes |
-| < 0.3 | No |
+| 0.5.x | Yes |
+| < 0.5 | No |
