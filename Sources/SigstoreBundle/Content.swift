@@ -46,7 +46,7 @@ public struct Envelope: SignatureContent, EnvelopeContent {
 
     /// Mirrors `Envelope.Statement`.
     public func statement() throws -> Statement {
-        guard rawEnvelope.payloadType == intotoMediaType else {
+        guard rawEnvelope.payloadType.hasSameBytes(as: intotoMediaType) else {
             throw BundleError.unsupportedMediaType(rawEnvelope.payloadType)
         }
         do {

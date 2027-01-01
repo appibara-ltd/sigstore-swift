@@ -176,7 +176,7 @@ private func goField(_ obj: [String: JSONValue], _ name: String) -> JSONValue? {
 /// type only, decoded leniently.
 func summarizeStatement(_ envelope: any EnvelopeContent) throws -> Statement {
     let raw = envelope.rawEnvelope
-    guard raw.payloadType == intotoMediaType else {
+    guard raw.payloadType.hasSameBytes(as: intotoMediaType) else {
         throw SigstoreError("unsupported DSSE payload type: \(raw.payloadType)")
     }
     return try Statement.lite(json: raw.payload)

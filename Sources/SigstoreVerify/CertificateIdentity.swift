@@ -1,8 +1,9 @@
 // Port of sigstore-go pkg/verify/certificate_identity.go.
 //
-// Regular expressions: Go uses RE2; this port uses NSRegularExpression (ICU).
-// Common patterns behave the same, but RE2-only or ICU-only syntax differs.
-// Matching is unanchored, as with Go's `Regexp.MatchString`.
+// Values are compared byte by byte and regular expressions follow Go's
+// syntax and meaning (GoRegexp.swift), so that an identity accepted here is
+// one sigstore-go accepts. Matching is unanchored, as with Go's
+// `Regexp.MatchString`.
 
 import Foundation
 import SigstoreCommon
@@ -13,17 +14,19 @@ public struct Pattern: Sendable, Hashable, CustomStringConvertible {
     /// The regular expression source; empty means no pattern.
     public let source: String
 
-    /// Compiles `source` as an `NSRegularExpression`; an empty string is accepted
-    /// and stored without compiling.
+    private let regexp: GoRegexp?
+
+    /// Compiles `source`, which has the syntax of Go's `regexp` package (RE2);
+    /// an empty string is accepted and stored without compiling.
     /// - Throws: An error if `source` is non-empty and not a valid regular
-    ///   expression.
+    ///   expression. Lookaround and backreferences are not valid in Go either;
+    ///   Unicode classes (`\p{L}`) and non-ASCII characters under `(?i)` are
+    ///   valid in Go but not supported here.
     public init(_ source: String) throws {
-        if !source.isEmpty {
-            do {
-                _ = try NSRegularExpression(pattern: source)
-            } catch {
-                throw SigstoreError("invalid regular expression \"\(source)\"", underlying: error)
-            }
+        do {
+            regexp = source.isEmpty ? nil : try GoRegexp(source)
+        } catch {
+            throw SigstoreError("invalid regular expression \"\(source)\"", underlying: error)
         }
         self.source = source
     }
@@ -32,11 +35,14 @@ public struct Pattern: Sendable, Hashable, CustomStringConvertible {
     public var description: String { source }
 
     /// Returns whether the pattern matches anywhere in `value` (unanchored, like Go
-    /// `Regexp.MatchString`). Returns `false` if the pattern cannot be compiled.
-    public func matches(_ value: String) -> Bool {
-        guard let re = try? NSRegularExpression(pattern: source) else { return false }
-        return re.firstMatch(in: value, range: NSRange(value.startIndex..., in: value)) != nil
-    }
+    /// `Regexp.MatchString`). Returns `false` if the pattern is empty.
+    public func matches(_ value: String) -> Bool { regexp?.matches(value) ?? false }
+
+    /// Patterns are equal when their sources are.
+    public static func == (a: Pattern, b: Pattern) -> Bool { a.source.hasSameBytes(as: b.source) }
+
+    /// Hashes the source.
+    public func hash(into hasher: inout Hasher) { hasher.combine(source) }
 }
 
 /// Mirrors `ErrValueMismatch`.
@@ -98,7 +104,7 @@ public struct SubjectAlternativeNameMatcher: Sendable, Hashable {
             throw SigstoreError(
                 "when verifying a certificate identity, there must be subject alternative name criteria")
         }
-        if !subjectAlternativeName.isEmpty && actualCert.subjectAlternativeName != subjectAlternativeName {
+        if !subjectAlternativeName.isEmpty && !actualCert.subjectAlternativeName.hasSameBytes(as: subjectAlternativeName) {
             throw ValueMismatchError(
                 object: "SAN", expected: subjectAlternativeName, actual: actualCert.subjectAlternativeName)
         }
@@ -131,7 +137,7 @@ public struct IssuerMatcher: Sendable, Hashable {
         if issuer.isEmpty && regexp.source.isEmpty {
             throw SigstoreError("when verifying a certificate identity, must specify Issuer criteria")
         }
-        if !issuer.isEmpty && actualCert.extensions.issuer != issuer {
+        if !issuer.isEmpty && !actualCert.extensions.issuer.hasSameBytes(as: issuer) {
             throw ValueMismatchError(object: "issuer", expected: issuer, actual: actualCert.extensions.issuer)
         }
         if !regexp.source.isEmpty && !regexp.matches(actualCert.extensions.issuer) {

@@ -96,3 +96,12 @@ public enum HashFunc: String, Sendable, Hashable, CaseIterable {
         }
     }
 }
+
+extension String {
+    /// Whether both strings are the same bytes, as Go's `==`.
+    ///
+    /// Swift's `==` also accepts canonically equivalent text: U+212A KELVIN
+    /// SIGN equals "K", U+037E equals ";", and composed and decomposed accents
+    /// are equal. Use this wherever equality decides what is trusted.
+    package func hasSameBytes(as other: String) -> Bool { utf8.elementsEqual(other.utf8) }
+}

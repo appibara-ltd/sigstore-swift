@@ -102,7 +102,8 @@ private func decodeOtherNameValue(_ value: ASN1Any?) -> String? {
 /// actual value.
 public func compareExtensions(expected: Extensions, actual: Extensions) throws {
     for ((name, exp), (_, act)) in zip(expected.fields, actual.fields) where !exp.isEmpty {
-        if exp != act {
+        // As bytes, like Go: Swift's `!=` ignores canonically equivalent differences.
+        if !exp.utf8.elementsEqual(act.utf8) {
             throw CompareExtensionsError(field: name, expected: exp, actual: act)
         }
     }

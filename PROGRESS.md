@@ -566,7 +566,14 @@ v0.0.30 and ML-DSA-65/87 certificates, released as 0.5.0; appitool uses it.
 - `crypto.Hash` → `HashFunc` (swift-crypto already has a `HashFunction`
   protocol).
 - Artifacts are `Data` (Go takes `io.Reader`); streaming can be added later.
-- Regexes use `NSRegularExpression` (ICU), not RE2; unanchored like Go.
+- Identity regexes use our own matcher (`GoRegexp`), which follows Go's
+  syntax and runs in linear time. `NSRegularExpression` accepted more than
+  Go (`$` before a final newline, non-ASCII `\d`/`\w`/`\s`) and backtracks.
+  Checked against Go with `scripts/regexp-vectors`. Not supported, and an
+  error: `\p{…}` and non-ASCII characters under `(?i)`.
+- Identities, Fulcio extensions, media types and payload types are compared
+  as bytes (`hasSameBytes`), like Go; Swift's `==` treats canonically
+  equivalent strings as equal (U+212A and "K").
 - Predicate-type checks are left to the caller (as in sigstore-go; `gh`
   checks it after `Verify`).
 - Extra strictness vs Go: Merkle proof hashes must be 32 bytes; Rekor v1

@@ -274,11 +274,8 @@ public func mediaTypeString(_ version: String) throws -> String {
 }
 
 func getBundleVersion(_ mediaType: String) throws -> String {
-    switch mediaType {
-    case mediaTypeBase + "+json;version=0.1": return "v0.1"
-    case mediaTypeBase + "+json;version=0.2": return "v0.2"
-    case mediaTypeBase + "+json;version=0.3": return "v0.3"
-    default: break
+    for version in ["0.1", "0.2", "0.3"] where mediaType.hasSameBytes(as: "\(mediaTypeBase)+json;version=\(version)") {
+        return "v\(version)"
     }
     let prefix = mediaTypeBase + ".v"
     if mediaType.hasPrefix(prefix) && mediaType.hasSuffix("+json") {
